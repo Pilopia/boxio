@@ -65,18 +65,18 @@ import { UpdateCoordinator } from "./update-coordinator";
       <div class="online-card">
         <h2>Crear una sala</h2>
         <p class="muted"><small>Inicia como anfitrión. El sistema generará un código para compartir.</small></p>
-        <label class="field-label">
+        <label class="form-field" for="private-create-name">
           <span>Tu apodo</span>
-          <input [value]="onlineName" (input)="onlineName = $any($event.target).value" maxlength="18" placeholder="Tu nombre" aria-label="Apodo anfitrión">
+          <input id="private-create-name" class="form-control" [value]="onlineName" (input)="onlineName = $any($event.target).value" maxlength="18" placeholder="Tu nombre" aria-label="Apodo anfitrión">
         </label>
         <div class="board-choice compact">
-          <label class="field-label">
+          <label class="form-field" for="private-create-rows">
             <span>Filas</span>
-            <input type="number" min="2" max="6" [value]="onlineRows" (input)="onlineRows = +$any($event.target).value">
+            <input id="private-create-rows" class="form-control" type="number" min="2" max="6" [value]="onlineRows" (input)="onlineRows = +$any($event.target).value">
           </label>
-          <label class="field-label">
+          <label class="form-field" for="private-create-columns">
             <span>Columnas</span>
-            <input type="number" min="2" max="6" [value]="onlineColumns" (input)="onlineColumns = +$any($event.target).value">
+            <input id="private-create-columns" class="form-control" type="number" min="2" max="6" [value]="onlineColumns" (input)="onlineColumns = +$any($event.target).value">
           </label>
         </div>
         <button class="primary" [disabled]="isConnecting" (click)="createPrivateRoom()">
@@ -90,13 +90,13 @@ import { UpdateCoordinator } from "./update-coordinator";
       <div class="online-card">
         <h2>Unirse a una sala</h2>
         <p class="muted"><small>Introduce el código que te compartió el creador de la sala.</small></p>
-        <label class="field-label">
+        <label class="form-field" for="private-join-name">
           <span>Tu apodo</span>
-          <input [value]="onlineJoinName" (input)="onlineJoinName = $any($event.target).value" maxlength="18" placeholder="Tu nombre" aria-label="Apodo participante">
+          <input id="private-join-name" class="form-control" [value]="onlineJoinName" (input)="onlineJoinName = $any($event.target).value" maxlength="18" placeholder="Tu nombre" aria-label="Apodo participante">
         </label>
-        <label class="field-label">
+        <label class="form-field" for="private-invitation">
           <span>Código de invitación</span>
-          <input [value]="onlineInvitation" (input)="onlineInvitation = $any($event.target).value" maxlength="64" placeholder="Ej: eWzFa6qHK..." aria-label="Código de invitación">
+          <input id="private-invitation" class="form-control" [value]="onlineInvitation" (input)="onlineInvitation = $any($event.target).value" maxlength="64" placeholder="Ej: eWzFa6qHK..." aria-label="Código de invitación">
         </label>
         <button class="primary" [disabled]="isConnecting" (click)="joinPrivateRoom()">
           {{ isConnecting ? 'Conectando...' : 'Entrar en sala' }}
@@ -262,22 +262,22 @@ import { UpdateCoordinator } from "./update-coordinator";
       <button *ngFor="let count of [2,3,4]" [class.selected]="playerCount === count" (click)="setPlayerCount(count)">{{ machineMode ? count - 1 : count }} {{ machineMode ? 'bots' : 'jugadores' }}</button>
     </div>
     <div class="player-form">
-      <label *ngFor="let player of draftPlayers; let i = index">
-        {{ player.kind === 'automatic' ? 'Bot ' + i : 'Humano' }}
+      <label *ngFor="let player of draftPlayers; let i = index" class="player-field" [attr.for]="'local-player-' + i">
+        <span>{{ player.kind === 'automatic' ? 'Bot ' + i : 'Humano' }}</span>
         <span class="color-dot" [style.background]="colorValue(player.color)"></span>
-        <input [value]="player.name" (input)="setName(i, $any($event.target).value)" maxlength="18" [attr.aria-label]="'Apodo del participante ' + (i + 1)">
+        <input [id]="'local-player-' + i" class="form-control" [value]="player.name" (input)="setName(i, $any($event.target).value)" maxlength="18" [attr.aria-label]="'Apodo del participante ' + (i + 1)">
         <select *ngIf="player.kind === 'automatic'" [value]="player.difficulty" (change)="setDifficulty(i, $any($event.target).value)"><option value="easy">Fácil</option><option value="medium">Media</option><option value="hard">Difícil</option></select>
       </label>
     </div>
     <div class="board-choice">
-      <label>Tablero
-        <select [value]="boardSelectionId" (change)="boardSelectionId = $any($event.target).value">
+      <label class="form-field" for="local-board-selection">Tablero
+        <select id="local-board-selection" class="form-control" [value]="boardSelectionId" (change)="boardSelectionId = $any($event.target).value">
           <option *ngFor="let selection of boardSelections" [value]="selection.id">{{ selection.label }}</option>
         </select>
       </label>
       <ng-container *ngIf="boardSelectionId === 'classic'">
-        <label>Filas <input type="number" min="2" max="8" [value]="rows" (input)="rows = +$any($event.target).value"></label>
-        <label>Columnas <input type="number" min="2" max="8" [value]="columns" (input)="columns = +$any($event.target).value"></label>
+        <label class="form-field" for="local-rows">Filas <input id="local-rows" class="form-control" type="number" min="2" max="8" [value]="rows" (input)="rows = +$any($event.target).value"></label>
+        <label class="form-field" for="local-columns">Columnas <input id="local-columns" class="form-control" type="number" min="2" max="8" [value]="columns" (input)="columns = +$any($event.target).value"></label>
       </ng-container>
     </div>
     <p *ngIf="setupError" class="error" role="alert">{{ setupError }}</p>
@@ -398,7 +398,12 @@ import { UpdateCoordinator } from "./update-coordinator";
     .selected,.primary{background:#1e88ff!important;color:#fff!important}
     .player-form{display:grid;gap:10px}
     .player-form label{display:grid;grid-template-columns:1fr auto 1.4fr;align-items:center;gap:8px}
-    .player-form input,.player-form select,.board-choice input,.board-choice select,.online-card input,.online-card select,.field-label input{min-height:44px;border:2px solid #9acbe4;border-radius:10px;padding:0 10px;font:inherit;color:#082c7c;box-sizing:border-box;width:100%;background:#fff}
+    .form-field{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600;color:#082c7c;min-width:0}
+    .form-control{min-height:44px;border:2px solid #9acbe4;border-radius:10px;padding:0 10px;font:inherit;color:#082c7c;box-sizing:border-box;width:100%;background:#fff}
+    .form-control:focus-visible{border-color:#1e88ff;outline:3px solid rgba(30,136,255,.35);outline-offset:2px}
+    .player-field{font-weight:600;color:#082c7c}
+    .player-field .form-control{font-weight:400}
+    .online-card .form-field{width:100%}
     .color-dot{display:inline-block;width:16px;height:16px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #082c7c}
     .board-choice{display:flex;gap:12px;margin:14px 0}
     .board-choice.compact{margin:6px 0}
@@ -412,8 +417,6 @@ import { UpdateCoordinator } from "./update-coordinator";
     .online-card{background:#f4faff;border:2px solid #9acbe4;border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:12px;text-align:left}
     .online-card h2{margin:0;font-size:20px;color:#082c7c}
     .online-divider{display:flex;align-items:center;justify-content:center;color:#42648c;font-weight:700}
-    .field-label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600;color:#082c7c}
-    .field-label input:focus{border-color:#1e88ff;outline:none}
     .invitation-banner{display:flex;justify-content:space-between;align-items:center;background:#e8f4fc;border:2px dashed #1e88ff;border-radius:14px;padding:12px 18px;margin:16px 0}
     .invitation-banner.compact{padding:6px 14px;margin:8px 0;font-size:13px}
     .invitation-code{font-size:24px;letter-spacing:2px;color:#082c7c;font-family:monospace}
@@ -461,7 +464,7 @@ import { UpdateCoordinator } from "./update-coordinator";
     @keyframes celebrate{from{opacity:.2;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
     .final-score{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:10px;padding:12px;border-bottom:1px solid #d9edf8;font-size:20px}
     .final-score strong{font-size:28px}
-    @media(max-width:600px){.app-shell{padding:12px 10px}.brand span{font-size:11px}.game-status{display:block}.scores{justify-content:flex-start}.score{flex:1;min-width:80px}.board-viewport{min-height:320px}.mode-grid{gap:8px}.mode-card{padding:10px 5px}.panel{padding:20px 16px;margin-top:14px}}
+    @media(max-width:600px){.app-shell{padding:12px 10px}.brand span{font-size:11px}.game-status{display:block}.scores{justify-content:flex-start}.score{flex:1;min-width:80px}.board-viewport{min-height:320px}.mode-grid{gap:8px}.mode-card{padding:10px 5px}.panel{padding:20px 16px;margin-top:14px}.player-field{grid-template-columns:minmax(0,1fr) auto;}.player-field .form-control{grid-column:1 / -1}.board-choice{display:grid;grid-template-columns:1fr 1fr}.board-choice > .form-field:first-child{grid-column:1 / -1}}
     @media(min-width:800px){.board-viewport{min-height:540px}.game-status{padding:0 12px}}
     @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
     .reduced-motion *, .reduced-motion *::before, .reduced-motion *::after{animation:none!important;transition:none!important}

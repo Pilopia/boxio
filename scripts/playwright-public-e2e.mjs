@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { once } from "node:events";
 import httpProxy from "http-proxy";
 import { chromium } from "@playwright/test";
@@ -68,6 +69,90 @@ async function main() {
   const browser = await chromium.launch({ headless: true });
 
   try {
+    const evidenceDir = fileURLToPath(new URL("../artifacts/req-44-fields/", import.meta.url));
+    await mkdir(evidenceDir, { recursive: true });
+    const viewports = [
+      { name: "360x640", width: 360, height: 640 },
+      { name: "768x1024", width: 768, height: 1024 },
+      { name: "1280x800", width: 1280, height: 800 },
+    ];
+
+    async function assertFieldContract(page, selectors, label) {
+      const viewport = page.viewportSize();
+      const metrics = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+      }));
+      if (metrics.scrollWidth > metrics.clientWidth) {
+        throw new Error(`${label}: overflow horizontal ${metrics.scrollWidth} > ${metrics.clientWidth}`);
+      }
+      for (const selector of selectors) {
+        const field = page.locator(selector);
+        const id = await field.getAttribute("id");
+        const associated = id ? page.locator(`label[for="${id}"]`) : page.locator("label").filter({ has: field });
+        if (!id || await associated.count() !== 1) throw new Error(`${label}: campo ${selector} sin etiqueta asociada`);
+        const box = await field.boundingBox();
+        if (!box || box.x < 0 || box.y < 0 || box.x + box.width > viewport.width || box.y + box.height > viewport.height * 2) {
+          throw new Error(`${label}: bounding box fuera del panel para ${selector}: ${JSON.stringify(box)}`);
+        }
+      }
+      const first = page.locator(selectors[0]);
+      await first.focus();
+      const firstId = await first.getAttribute("id");
+      await page.keyboard.press("Tab");
+      const tabbedId = await page.evaluate(() => document.activeElement?.id ?? "");
+      if (!tabbedId || tabbedId === firstId) throw new Error(`${label}: la navegación con Tab no avanzó`);
+      await page.keyboard.press("Shift+Tab");
+      const focus = await first.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return { outlineStyle: style.outlineStyle, outlineWidth: style.outlineWidth, outlineOffset: style.outlineOffset };
+      });
+      if (focus.outlineStyle === "none" || focus.outlineWidth === "0px") throw new Error(`${label}: foco visible ausente`);
+    }
+
+    for (const viewport of viewports) {
+      console.log(`UI ${viewport.name}: configuración local y formularios privados...`);
+      const localContext = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height } });
+      const localPage = await localContext.newPage();
+      await localPage.goto(webUrl);
+      await localPage.locator(".mode-card").filter({ hasText: "Multijugador local" }).click();
+      await localPage.waitForSelector("section.setup");
+      await assertFieldContract(localPage, ["#local-player-0", "#local-rows", "#local-columns"], `local ${viewport.name}`);
+      await localPage.screenshot({ path: `${evidenceDir}/local-${viewport.name}.png`, fullPage: true });
+      await localContext.close();
+
+      const hostContext = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height } });
+      const guestContext = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height } });
+      const hostPage = await hostContext.newPage();
+      const guestPage = await guestContext.newPage();
+      await hostPage.goto(webUrl);
+      await guestPage.goto(webUrl);
+      await hostPage.locator(".mode-card").filter({ hasText: /Sala privada/ }).click();
+      await guestPage.locator(".mode-card").filter({ hasText: /Sala privada/ }).click();
+      await hostPage.waitForSelector("#private-create-name");
+      await guestPage.waitForSelector("#private-join-name");
+      await assertFieldContract(hostPage, ["#private-create-name", "#private-create-rows", "#private-create-columns"], `crear sala ${viewport.name}`);
+      await assertFieldContract(guestPage, ["#private-join-name", "#private-invitation"], `unirse sala ${viewport.name}`);
+      await hostPage.screenshot({ path: `${evidenceDir}/private-create-${viewport.name}.png`, fullPage: true });
+      await guestPage.screenshot({ path: `${evidenceDir}/private-join-${viewport.name}.png`, fullPage: true });
+
+      await hostPage.fill("#private-create-name", `Host ${viewport.name}`);
+      await hostPage.getByRole("button", { name: "Crear sala" }).click();
+      await hostPage.waitForSelector(".invitation-code");
+      const invitation = (await hostPage.locator(".invitation-code").first().textContent()).trim();
+      if (!invitation) throw new Error(`crear sala ${viewport.name}: código vacío`);
+      await guestPage.fill("#private-join-name", `Guest ${viewport.name}`);
+      await guestPage.fill("#private-invitation", invitation);
+      await guestPage.getByRole("button", { name: "Entrar en sala" }).click();
+      await guestPage.waitForSelector(".online-active-room");
+      await guestPage.waitForFunction(() => Boolean(document.querySelector(".participants-list, .online-active-room .board-viewport")));
+      const visibleParticipants = await guestPage.locator(".participant-badge, .score").count();
+      if (visibleParticipants < 2) throw new Error(`unirse sala ${viewport.name}: participantes no visibles`);
+      await hostContext.close();
+      await guestContext.close();
+      console.log(`✓ UI ${viewport.name}: etiquetas, foco, geometría, overflow y flujo privado real verificados.`);
+    }
+
     // 1. Verificación de Cancelación de Búsqueda
     console.log("1. Verificando cancelación de búsqueda en navegador...");
     const cancelContext = await browser.newContext();
