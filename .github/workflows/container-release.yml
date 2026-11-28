@@ -14,7 +14,29 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  postgres-gate:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: boxio_test
+          POSTGRES_USER: boxio_test
+          POSTGRES_PASSWORD: boxio_test_ci
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U boxio_test -d boxio_test"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+        env: { BOXIO_TEST_DATABASE_URL: postgresql://boxio_test:boxio_test_ci@localhost:5432/boxio_test }
+      - run: npm run test:postgres
+        env: { BOXIO_TEST_DATABASE_URL: postgresql://boxio_test:boxio_test_ci@localhost:5432/boxio_test }
   build:
+    needs: postgres-gate
     runs-on: ubuntu-latest
     permissions:
       contents: read
