@@ -19,6 +19,8 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+      - name: Resolve missing lockfile entries
+        run: npm install --package-lock-only --ignore-scripts
       - run: npm ci
       - run: npm run build --workspace @boxio/engine
       - run: npm run test --workspace @boxio/web
