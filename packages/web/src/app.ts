@@ -27,6 +27,7 @@ import {
 } from "./local-game";
 import { playBoxioSound, soundCatalog } from "../../../assets/audio/boxio-sounds";
 import { UpdateCoordinator } from "./update-coordinator";
+import { apiUrl, socketUrl } from "./backend-url";
 
 @Component({
   selector: "boxio-root",
@@ -376,7 +377,7 @@ import { UpdateCoordinator } from "./update-coordinator";
   </footer>
 </main>`,
   styles: [`
-    :host{display:block;min-height:100vh;color:#082c7c;font-family:ui-rounded,"Trebuchet MS",system-ui,sans-serif;background:#bde8ff url(/assets/backgrounds/sky-grid.svg) center/cover fixed}
+    :host{display:block;min-height:100vh;color:#082c7c;font-family:ui-rounded,"Trebuchet MS",system-ui,sans-serif;background:#bde8ff url(assets/backgrounds/sky-grid.svg) center/cover fixed}
     .app-shell{min-height:100vh;max-width:1120px;margin:auto;padding:18px 16px 28px;box-sizing:border-box}
     .brand{height:48px;display:flex;align-items:center;gap:12px}
     .brand img{width:132px}
@@ -690,8 +691,7 @@ export class AppComponent {
     if (this.onlineSocket) {
       try { this.onlineSocket.close(); } catch {}
     }
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const url = `${protocol}//${window.location.host}/api/rooms/${this.onlineRoomId}/ws`;
+    const url = socketUrl(`/api/rooms/${this.onlineRoomId}/ws`);
     const ws = new WebSocket(url);
     this.onlineSocket = ws;
     ws.onopen = () => {
@@ -747,7 +747,7 @@ export class AppComponent {
 
     async startPublicSearch() {
     try {
-      const response = await fetch("/api/public/search", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: this.onlineName }) });
+      const response = await fetch(apiUrl("/api/public/search"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: this.onlineName }) });
       const payload = await response.json(); if (!response.ok) throw new Error(payload.error ?? "No se pudo buscar rival.");
       this.publicSearchId = payload.search.searchId; this.publicParticipantId = payload.participantId; this.publicCredential = payload.reconnectCredential; this.publicSearch = payload.search; this.publicMatch = payload.match ?? null; this.publicMatchId = payload.search.matchId ?? "";
       this.publicStatus = this.publicMatch ? "Rival confirmado por servidor" : "Buscando rival…";
@@ -764,25 +764,25 @@ export class AppComponent {
   private renderPublicState() { this.cdr.detectChanges(); }
   private async refreshPublicSearch() {
     if (!this.publicSearchId || this.publicMatch) return;
-    const response = await fetch(`/api/public/search/${this.publicSearchId}`); if (!response.ok) return;
+    const response = await fetch(apiUrl(`/api/public/search/${this.publicSearchId}`)); if (!response.ok) return;
     this.publicSearch = await response.json(); this.publicStatus = this.publicSearch.timedOut ? "Sin rival tras 60 segundos" : "Buscando rival…";
     this.renderPublicState();
-    if (this.publicSearch.matchId) { this.publicMatchId = this.publicSearch.matchId; const matchResponse = await fetch(`/api/public/matches/${this.publicMatchId}`); this.publicMatch = await matchResponse.json(); this.publicStatus = "Rival confirmado por servidor"; this.stopPublicPolling(); this.renderPublicState(); this.connectPublicSocket(); }
+    if (this.publicSearch.matchId) { this.publicMatchId = this.publicSearch.matchId; const matchResponse = await fetch(apiUrl(`/api/public/matches/${this.publicMatchId}`)); this.publicMatch = await matchResponse.json(); this.publicStatus = "Rival confirmado por servidor"; this.stopPublicPolling(); this.renderPublicState(); this.connectPublicSocket(); }
   }
-  async cancelPublicSearch() { if (!this.publicSearchId) return; const response = await fetch(`/api/public/search/${this.publicSearchId}/cancel`, { method: "POST" }); this.publicSearch = await response.json(); this.stopPublicPolling(); this.publicStatus = "Búsqueda cancelada por el servidor"; this.renderPublicState(); }
-  async continuePublicSearch() { const response = await fetch(`/api/public/search/${this.publicSearchId}/continue`, { method: "POST" }); this.publicSearch = await response.json(); this.stopPublicPolling(); this.publicStatus = "Buscando rival…"; this.renderPublicState(); this.startPublicPolling(); }
-  async playPublicMachine() { const response = await fetch(`/api/public/search/${this.publicSearchId}/machine`, { method: "POST" }); const payload = await response.json(); if (response.ok) { this.stopPublicPolling(); this.publicSearch = payload.search; this.publicSearchId = ""; this.publicStatus = "Partida separada contra la máquina"; this.renderPublicState(); this.chooseMode("machine"); } else { this.publicError = payload.error ?? "No se pudo iniciar la partida."; this.renderPublicState(); } }
+  async cancelPublicSearch() { if (!this.publicSearchId) return; const response = await fetch(apiUrl(`/api/public/search/${this.publicSearchId}/cancel`), { method: "POST" }); this.publicSearch = await response.json(); this.stopPublicPolling(); this.publicStatus = "Búsqueda cancelada por el servidor"; this.renderPublicState(); }
+  async continuePublicSearch() { const response = await fetch(apiUrl(`/api/public/search/${this.publicSearchId}/continue`), { method: "POST" }); this.publicSearch = await response.json(); this.stopPublicPolling(); this.publicStatus = "Buscando rival…"; this.renderPublicState(); this.startPublicPolling(); }
+  async playPublicMachine() { const response = await fetch(apiUrl(`/api/public/search/${this.publicSearchId}/machine`), { method: "POST" }); const payload = await response.json(); if (response.ok) { this.stopPublicPolling(); this.publicSearch = payload.search; this.publicSearchId = ""; this.publicStatus = "Partida separada contra la máquina"; this.renderPublicState(); this.chooseMode("machine"); } else { this.publicError = payload.error ?? "No se pudo iniciar la partida."; this.renderPublicState(); } }
   leavePublic() { this.stopPublicPolling(); try { this.publicSocket?.close(); } catch {} this.publicSearchId = ""; this.publicMatch = null; this.publicSearch = null; this.screen = "home"; this.renderPublicState(); }
   connectPublicSocket() {
     if (!this.publicMatchId || typeof window === "undefined") return;
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:"; const socket = new WebSocket(`${protocol}//${window.location.host}/api/public/matches/${this.publicMatchId}/ws`); this.publicSocket = socket;
+    const socket = new WebSocket(socketUrl(`/api/public/matches/${this.publicMatchId}/ws`)); this.publicSocket = socket;
     socket.onopen = () => { this.publicConnection = "Conectado"; this.publicDisconnected = false; this.renderPublicState(); };
     socket.onmessage = (event) => { try { const data = JSON.parse(event.data); const snapshot = data.snapshot ?? (data.matchId ? data : undefined); if (snapshot) { this.publicMatch = snapshot; const seat = snapshot.participants?.find((p: any) => p.id === this.publicParticipantId); this.publicDisconnected = seat?.status === "reserved"; this.publicReservationExpiresAt = seat?.reservationExpiresAt ?? ""; this.renderPublicState(); } } catch {} };
     socket.onclose = () => { this.publicConnection = "Desconectado"; this.publicDisconnected = true; this.renderPublicState(); };
   }
   async publicMove(edgeId: string) {
     if (!this.publicMatch) return;
-    const response = await fetch(`/api/public/matches/${this.publicMatchId}/commands`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ protocolVersion: 1, commandId: crypto.randomUUID(), participantId: this.publicParticipantId, credential: this.publicCredential, version: this.publicMatch.version, edgeId }) });
+    const response = await fetch(apiUrl(`/api/public/matches/${this.publicMatchId}/commands`), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ protocolVersion: 1, commandId: crypto.randomUUID(), participantId: this.publicParticipantId, credential: this.publicCredential, version: this.publicMatch.version, edgeId }) });
     const payload = await response.json(); if (response.ok) this.publicMatch = payload.snapshot; else this.publicError = "La jugada fue rechazada por el servidor."; this.renderPublicState();
   }
 
@@ -826,7 +826,7 @@ export class AppComponent {
 
   private async privateRequest(path: string, body: unknown, creating: boolean) {
     try {
-      const response = await fetch(path, {
+      const response = await fetch(apiUrl(path), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body)
@@ -859,7 +859,7 @@ export class AppComponent {
     if (this.onlineSnapshot.game?.occupiedEdges?.includes(edgeId)) return;
 
     try {
-      const response = await fetch(`/api/rooms/${this.onlineRoomId}/commands`, {
+      const response = await fetch(apiUrl(`/api/rooms/${this.onlineRoomId}/commands`), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
