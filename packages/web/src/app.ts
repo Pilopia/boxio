@@ -31,6 +31,7 @@ import { apiUrl, socketUrl } from "./backend-url";
 
 @Component({
   selector: "boxio-root",
+  host: { style: "background-image: url(assets/backgrounds/sky-grid.svg)" },
   standalone: true,
   imports: [CommonModule],
   template: `
@@ -377,7 +378,7 @@ import { apiUrl, socketUrl } from "./backend-url";
   </footer>
 </main>`,
   styles: [`
-    :host{display:block;min-height:100vh;color:#082c7c;font-family:ui-rounded,"Trebuchet MS",system-ui,sans-serif;background:#bde8ff url(assets/backgrounds/sky-grid.svg) center/cover fixed}
+    :host{display:block;min-height:100vh;color:#082c7c;font-family:ui-rounded,"Trebuchet MS",system-ui,sans-serif;background:#bde8ff center/cover fixed}
     .app-shell{min-height:100vh;max-width:1120px;margin:auto;padding:18px 16px 28px;box-sizing:border-box}
     .brand{height:48px;display:flex;align-items:center;gap:12px}
     .brand img{width:132px}
