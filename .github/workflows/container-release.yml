@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   postgres-gate:
-    if: github.repository == 'silverberdi/boxio'
+    if: github.repository == 'Pilopia/boxio'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -50,22 +50,22 @@ jobs:
         env:
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build --file ops/bootstrap/web/Dockerfile --tag "ghcr.io/silverberdi/boxio-web:${IMAGE_TAG}" .
-          docker build --file ops/bootstrap/api/Dockerfile --tag "ghcr.io/silverberdi/boxio-api:${IMAGE_TAG}" .
+          docker build --file ops/bootstrap/web/Dockerfile --tag "ghcr.io/pilopia/boxio-web:${IMAGE_TAG}" .
+          docker build --file ops/bootstrap/api/Dockerfile --tag "ghcr.io/pilopia/boxio-api:${IMAGE_TAG}" .
 
       - name: Publish images for main branch
-        if: github.event_name == 'push' && github.repository == 'silverberdi/boxio'
+        if: github.event_name == 'push' && github.repository == 'Pilopia/boxio'
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker push "ghcr.io/silverberdi/boxio-web:${IMAGE_TAG}"
-          docker push "ghcr.io/silverberdi/boxio-api:${IMAGE_TAG}"
+          docker push "ghcr.io/pilopia/boxio-web:${IMAGE_TAG}"
+          docker push "ghcr.io/pilopia/boxio-api:${IMAGE_TAG}"
           docker logout ghcr.io
 
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'silverberdi/boxio'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Pilopia/boxio'
     needs: build
     runs-on: [self-hosted, linux, x64, boxio-deploy]
     permissions:
@@ -77,4 +77,4 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          printf '%s\n' "$GHCR_TOKEN" | sudo /usr/local/sbin/deploy-container-app boxio "$IMAGE_TAG"
+          printf '%s\n' "$GHCR_TOKEN" | sudo /usr/local/sbin/deploy-container-app boxio "$IMAGE_TAG" Pilopia/boxio "$GITHUB_ACTOR"
