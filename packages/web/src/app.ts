@@ -37,9 +37,9 @@ import { apiUrl, socketUrl } from "./backend-url";
   template: `
 <main class="app-shell" [class.reduced-motion]="reducedMotion">
   <p *ngIf="updatePending && screen !== 'game'" class="update-banner" role="status">Hay una actualización lista. <button class="quiet" (click)="activatePendingUpdate()">Actualizar</button></p>
-  <header class="brand"><img src="assets/branding/boxio-wordmark.svg" alt="Boxio"><span>Juega, captura, conquista</span></header>
+  <header class="brand"><img src="assets/branding/boxio-wordmark.svg" alt="Boxio" width="820" height="260"><span>Juega, captura, conquista</span></header>
   <section *ngIf="screen === 'home'" class="panel home">
-    <img class="hero-icon" src="assets/branding/boxio-app-icon.svg" alt="">
+    <img class="hero-icon" src="assets/branding/boxio-app-icon.svg" alt="" width="512" height="512">
     <h1>Elige cómo jugar</h1>
     <p class="muted">Sin registro. Comparte el dispositivo y disfruta la partida.</p>
     <fieldset class="preferences" aria-label="Preferencias de accesibilidad">
@@ -48,7 +48,7 @@ import { apiUrl, socketUrl } from "./backend-url";
       <label><input type="checkbox" [checked]="!reducedMotion" (change)="setReducedMotion(!$any($event.target).checked)"> Animaciones</label>
     </fieldset>
     <div class="mode-grid">
-      <button *ngFor="let mode of modes" class="mode-card" [class.disabled]="!mode.available" [disabled]="!mode.available" (click)="chooseMode(mode.id)" [attr.aria-label]="mode.label + (mode.available ? '' : ', no disponible')">
+      <button *ngFor="let mode of modes" class="mode-card" [class.disabled]="!mode.available" [disabled]="!mode.available" (click)="chooseMode(mode.id)">
         <span class="mode-icon">{{ mode.id === 'local' ? '👥' : mode.id === 'machine' ? '🤖' : mode.id === 'private' ? '🔒' : '🌐' }}</span>
         <strong>{{ mode.label }}</strong>
         <small>{{ mode.description }}</small>
