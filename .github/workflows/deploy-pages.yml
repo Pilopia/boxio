@@ -31,6 +31,7 @@ jobs:
           test -s dist/web/ngsw.json
           test -s dist/web/manifest.webmanifest
           grep -F '<base href="/boxio/">' dist/web/index.html
+          node scripts/check-seo-artifact.mjs
           cp dist/web/index.html dist/web/404.html
           touch dist/web/.nojekyll
       - uses: actions/upload-pages-artifact@v3
