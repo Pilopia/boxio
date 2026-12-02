@@ -17,3 +17,10 @@ El HTML inicial SHALL ofrecer un heading, descripción y enlace a Pilopia accesi
 #### Scenario: Rastreador sin JavaScript
 - **WHEN** el documento se lee antes de iniciar Angular
 - **THEN** presenta Boxio, una descripción textual y enlaces rastreables a catálogo y a la página de juego.
+
+### Requirement: Las opciones de juego conservan nombres accesibles y estabilidad visual
+Los controles de modalidad SHALL exponer a tecnologías asistivas las etiquetas y descripciones visibles, y las imágenes iniciales SHALL declarar sus dimensiones intrínsecas.
+
+#### Scenario: Inicio accesible
+- **WHEN** se inspecciona el menú de Boxio con el árbol de accesibilidad
+- **THEN** cada opción incluye su texto visible en el nombre accesible y las imágenes no desplazan el contenido durante la carga.
