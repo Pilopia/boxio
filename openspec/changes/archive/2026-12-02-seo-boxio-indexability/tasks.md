@@ -4,9 +4,9 @@
 - [x] 1.2 Añadir fallback textual y enlaces en el host de Angular sin alterar el juego renderizado.
 - [x] 1.3 Añadir test sobre el HTML compilado `dist/web/index.html` y enlazarlo al CI de PR.
 - [x] 1.4 Ejecutar build/tests focalizados y revisar la experiencia con JS y sin JS.
-- [ ] 1.5 Alinear nombres accesibles de botones con sus etiquetas visibles y dimensionar las imágenes iniciales para evitar CLS; verificar Lighthouse.
+- [x] 1.5 Alinear nombres accesibles de botones con sus etiquetas visibles y dimensionar las imágenes iniciales para evitar CLS; verificar Lighthouse.
 
 ## 2. Producción
 
-- [ ] 2.1 Verificar metadata, rastreabilidad y recursos en la URL pública desplegada.
-- [ ] 2.2 Registrar evidencia final en PR y documentación del portal.
+- [x] 2.1 Verificar metadata, rastreabilidad y recursos en la URL pública desplegada.
+- [x] 2.2 Registrar evidencia final en PR y documentación del portal.
