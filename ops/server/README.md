@@ -4,7 +4,7 @@ This is deployment infrastructure only. The web page and API are temporary healt
 
 ## Shared application hosting pattern
 
-- Build immutable `ghcr.io/silverberdi/<app>-web` and `<app>-api` images from a Git commit SHA.
+- For Boxio, build immutable `ghcr.io/pilopia/boxio-web` and `ghcr.io/pilopia/boxio-api` images from a Git commit SHA.
 - Run each app as its own Compose project under `/opt/apps/<app>` with a private app network and a separate ingress network for its web frontend.
 - Give each app a dedicated PostgreSQL database, login role, and private Docker network to the shared PostgreSQL service. Do not attach app containers to `local-ai-stack_backend`.
 - Add role-specific `pg_hba.conf` rules so PostgreSQL's default `PUBLIC CONNECT` privilege cannot let an app role open sessions to other databases. Permit only its named database from its own internal network; reject that role everywhere else.

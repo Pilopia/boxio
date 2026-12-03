@@ -4,6 +4,10 @@ umask 077
 
 app_id="${1:-}"
 image_tag="${2:-}"
+if [[ "$#" -lt 2 || "$#" -gt 4 ]]; then
+  echo "usage: deploy-container-app APP_ID IMAGE_TAG [REPOSITORY [REGISTRY_USERNAME]]" >&2
+  exit 2
+fi
 if [[ ! "$app_id" =~ ^[a-z][a-z0-9-]{1,30}$ ]]; then
   echo "invalid app id" >&2
   exit 2
@@ -21,6 +25,8 @@ fi
 
 # These values are root-owned configuration, never supplied by a workflow.
 source "$app_config"
+requested_repository="${3:-${REPOSITORY:-}}"
+registry_username="${4:-${REGISTRY_USERNAME:-silverberdi}}"
 if [[ "${COMPOSE_FILE:-}" != "/opt/apps/${app_id}/compose.yaml" || "${ENV_FILE:-}" != "/etc/container-apps/${app_id}.env" ]]; then
   echo "invalid deployment paths for app" >&2
   exit 2
@@ -31,6 +37,22 @@ if [[ ! "${IMAGE_TAG_ENV:-}" =~ ^[A-Z_][A-Z0-9_]*$ ]]; then
 fi
 if [[ ! "${REPOSITORY:-}" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ || ! "${COMPOSE_SOURCE_PATH:-}" =~ ^ops/server/[A-Za-z0-9_.-]+\.yaml$ ]]; then
   echo "invalid Compose source configuration" >&2
+  exit 2
+fi
+if [[ -n "${ALTERNATE_REPOSITORY:-}" && ! "$ALTERNATE_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+  echo "invalid alternate repository configuration" >&2
+  exit 2
+fi
+if [[ "$requested_repository" != "$REPOSITORY" && "$requested_repository" != "${ALTERNATE_REPOSITORY:-}" ]]; then
+  echo "repository is not registered for deployment" >&2
+  exit 2
+fi
+if [[ ! "$registry_username" =~ ^[A-Za-z0-9-]+$ ]]; then
+  echo "invalid registry username" >&2
+  exit 2
+fi
+if [[ -n "${LEGACY_CONTAINER:-}" && ! "$LEGACY_CONTAINER" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$ ]]; then
+  echo "invalid legacy container configuration" >&2
   exit 2
 fi
 if [[ ! -f "$COMPOSE_FILE" || -L "$COMPOSE_FILE" || ! -f "$ENV_FILE" || -L "$ENV_FILE" ]]; then
@@ -67,7 +89,7 @@ candidate_compose="${state_dir}/compose-${image_tag}.yaml"
 curl --fail --silent --show-error --location --retry 3 \
   --config <(printf 'header = "Authorization: Bearer %s"\n' "$registry_token") \
   --header 'Accept: application/vnd.github.raw+json' \
-  "https://api.github.com/repos/${REPOSITORY}/contents/${COMPOSE_SOURCE_PATH}?ref=${image_tag}" \
+  "https://api.github.com/repos/${requested_repository}/contents/${COMPOSE_SOURCE_PATH}?ref=${image_tag}" \
   --output "$candidate_compose"
 chmod 0600 "$candidate_compose"
 
@@ -79,13 +101,33 @@ if ! "${compose[@]}" --file "$candidate_compose" config --quiet; then
   exit 1
 fi
 
-printf '%s' "$registry_token" | docker login ghcr.io --username silverberdi --password-stdin >/dev/null
+printf '%s' "$registry_token" | docker login ghcr.io --username "$registry_username" --password-stdin >/dev/null
 unset registry_token
 install -o root -g root -m 0644 "$candidate_compose" "${COMPOSE_FILE}.new"
 mv -f "${COMPOSE_FILE}.new" "$COMPOSE_FILE"
 compose=(docker compose --project-name "$app_id" --env-file "$ENV_FILE" --file "$COMPOSE_FILE")
 
-if ! "${compose[@]}" pull || ! "${compose[@]}" up --detach --remove-orphans --wait --wait-timeout 90; then
+if ! "${compose[@]}" pull; then
+  if [[ -n "$previous_tag" ]]; then
+    echo "image pull failed; restoring the last healthy Compose configuration" >&2
+    install -o root -g root -m 0644 "$state_compose" "${COMPOSE_FILE}.rollback"
+    mv -f "${COMPOSE_FILE}.rollback" "$COMPOSE_FILE"
+  else
+    echo "image pull failed; the legacy container remains active" >&2
+  fi
+  exit 1
+fi
+
+legacy_was_running=false
+if [[ -z "$previous_tag" && -n "${LEGACY_CONTAINER:-}" ]] && docker inspect "$LEGACY_CONTAINER" >/dev/null 2>&1; then
+  legacy_running="$(docker inspect --format '{{.State.Running}}' "$LEGACY_CONTAINER")"
+  if [[ "$legacy_running" == "true" ]]; then
+    docker stop "$LEGACY_CONTAINER" >/dev/null
+    legacy_was_running=true
+  fi
+fi
+
+if ! "${compose[@]}" up --detach --remove-orphans --wait --wait-timeout 90; then
   if [[ -n "$previous_tag" ]]; then
     echo "deployment failed; restoring the last healthy image and Compose file" >&2
     install -o root -g root -m 0644 "$state_compose" "${COMPOSE_FILE}.rollback"
@@ -96,6 +138,9 @@ if ! "${compose[@]}" pull || ! "${compose[@]}" up --detach --remove-orphans --wa
     "${compose[@]}" up --detach --remove-orphans --wait --wait-timeout 90 || true
   else
     "${compose[@]}" down --remove-orphans || true
+    if [[ "$legacy_was_running" == "true" ]]; then
+      docker start "$LEGACY_CONTAINER" >/dev/null || true
+    fi
   fi
   exit 1
 fi
