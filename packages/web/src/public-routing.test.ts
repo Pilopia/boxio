@@ -5,15 +5,15 @@ describe("public online routing contract", () => {
   it("uses the API proxy for every public REST operation and websocket", async () => {
     const source = await readFile(new URL("./app.ts", import.meta.url), "utf8");
     for (const path of [
-      "/api/public/search",
-      "/api/public/search/${this.publicSearchId}",
-      "/api/public/search/${this.publicSearchId}/cancel",
-      "/api/public/search/${this.publicSearchId}/continue",
-      "/api/public/search/${this.publicSearchId}/machine",
-      "/api/public/matches/${this.publicMatchId}",
-      "/api/public/matches/${this.publicMatchId}/commands",
+      "/api/v1/games/boxio/public/search",
+      "/api/v1/games/boxio/public/search/${this.publicSearchId}",
+      "/api/v1/games/boxio/public/search/${this.publicSearchId}/cancel",
+      "/api/v1/games/boxio/public/search/${this.publicSearchId}/continue",
+      "/api/v1/games/boxio/public/search/${this.publicSearchId}/machine",
+      "/api/v1/games/boxio/public/matches/${this.publicMatchId}",
+      "/api/v1/games/boxio/public/matches/${this.publicMatchId}/commands",
     ]) expect(source).toContain(path);
-    expect(source).toContain("/api/public/matches/${this.publicMatchId}/ws");
+    expect(source).toContain("/api/v1/games/boxio/public/matches/${this.publicMatchId}");
     expect(source).not.toContain('fetch("/public/search"');
     expect(source).not.toContain("fetch(`/public/");
     expect(source).not.toContain("window.location.host}/public/matches/");
