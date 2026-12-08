@@ -19,14 +19,11 @@ describe("public online routing contract", () => {
     expect(source).not.toContain("window.location.host}/public/matches/");
   });
 
-  it("keeps one proxy boundary and forwards websocket upgrade", async () => {
-    const nginx = await readFile(new URL("../../../ops/bootstrap/web/nginx.conf", import.meta.url), "utf8");
-    expect(nginx).toContain("location /api/ {");
-    expect(nginx).toContain("proxy_pass http://api:8080/;");
-    expect(nginx).toContain("proxy_http_version 1.1;");
-    expect(nginx).toContain("proxy_set_header Upgrade $http_upgrade;");
-    expect(nginx).toContain('proxy_set_header Connection "upgrade";');
-    expect(nginx.match(/proxy_pass/g)).toHaveLength(1);
-    expect(nginx).not.toContain("location /public/");
+  it("keeps the online boundary in the retained client without a local proxy", async () => {
+    const source = await readFile(new URL("./app.ts", import.meta.url), "utf8");
+    expect(source).toContain("apiUrl(");
+    expect(source).toContain("socketUrl(");
+    expect(source).not.toContain("proxy_pass");
+    expect(source).not.toContain("localhost:8100");
   });
 });

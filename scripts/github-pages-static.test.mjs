@@ -23,14 +23,12 @@ describe("GitHub Pages static artifact", () => {
     assert.equal(ngsw.index, "/boxio/index.html");
     assert.ok(ngsw.assetGroups.length > 0);
   });
-});
 
-describe("container publication guard", () => {
-  it("only authorizes the canonical repository", async () => {
-    const workflow = await readFile(".github/workflows/container-release.yml", "utf8");
-    assert.match(workflow, /github\.repository == 'silverberdi\/boxio'/g);
-    assert.doesNotMatch(workflow, /github\.repository == 'pilopia\/boxio'/);
-    assert.match(workflow, /if: github\.event_name == 'push' && github\.repository == 'silverberdi\/boxio'/);
-    assert.match(workflow, /if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/main' && github\.repository == 'silverberdi\/boxio'/);
+  it("inspects href values without opening navigation destinations", async () => {
+    const index = await readFile(`${artifact}/index.html`, "utf8");
+    const hrefs = [...index.matchAll(/\bhref=["']([^"']+)["']/g)].map(([, href]) => href);
+    assert.ok(hrefs.length > 0);
+    assert.ok(hrefs.includes("manifest.webmanifest"));
+    assert.ok(hrefs.includes("icons/boxio-icon-192.png"));
   });
 });

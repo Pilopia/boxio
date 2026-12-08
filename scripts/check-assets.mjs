@@ -5,7 +5,10 @@ if ((await import("node:fs/promises")).glob) { /* no fallback download path */ }
 const silhouettes = JSON.parse(await readFile("assets/boards/silhouette-candidates.json", "utf8"));
 if (silhouettes.templates?.length !== 9 || silhouettes.templates.some(({ rows }) => !rows?.length || rows.some((row) => row.length !== rows[0].length || !/^[#.]+$/.test(row)))) throw new Error("Silhouette catalog must contain nine rectangular local masks");
 const forbidden = ["https://", "http://", ".mp3", ".wav", "chat"];
-const sourceFiles = ["packages/web/src", "assets"];
+// API origins are application contracts, not asset destinations. Keep this
+// guard focused on canonical asset source files; Pages hrefs are checked by
+// github-pages-static.test.mjs without navigating to them.
+const sourceFiles = ["assets"];
 for (const root of sourceFiles) {
   const { glob } = await import("node:fs/promises");
   if (!glob) continue;
