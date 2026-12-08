@@ -3,23 +3,19 @@
   "private": true,
   "workspaces": [
     "packages/engine",
-    "packages/server",
     "packages/web"
   ],
   "scripts": {
     "install:clean": "npm ci",
     "build": "npm run build --workspaces --if-present",
     "test": "npm run build && npm run test --workspaces --if-present",
-    "test:postgres": "npm run build && node scripts/test-postgres.mjs && BOXIO_TEST_DATABASE_URL=\"$BOXIO_TEST_DATABASE_URL\" node --test packages/server/dist/postgres-public-matchmaking-persistence.test.js",
-    "test:postgres:safety": "node --test scripts/postgresql-test-safety.test.mjs",
-    "test:postgres:gate": "node --test scripts/postgresql-gate.test.mjs",
+    "test:retirement": "node --test scripts/backend-retirement.test.mjs",
     "check:assets": "node scripts/generate-pwa-icons.mjs && node scripts/check-assets.mjs",
     "prepare:pages": "node scripts/prepare-pages-artifact.mjs",
     "test:pwa:e2e": "npm run build --workspace @boxio/web -- --configuration production && node scripts/pwa-e2e.mjs",
     "test:github-pages:unit": "node --test scripts/github-pages-static.test.mjs",
     "test:github-pages:e2e": "npm run build --workspace @boxio/web -- --configuration production --base-href /boxio/ && npm run prepare:pages && npm run test:github-pages:unit && node scripts/github-pages-e2e.mjs",
-    "diagnostics": "node scripts/diagnostics.mjs",
-    "test:playwright:public": "node scripts/playwright-public-e2e.mjs"
+    "diagnostics": "node scripts/diagnostics.mjs"
   },
   "engines": {
     "node": ">=22.22.1 <23",

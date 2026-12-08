@@ -97,7 +97,7 @@ El ejecutor selecciona el workflow soportado por la versión instalada de OpenSp
 
 Durante el desarrollo, si una decisión OPEN es bloqueante para el incremento, se propone solución al propietario y se actualiza `docs/DECISIONS.md` y la especificación relevante. **No avanzar con supuestos contradictorios**.
 
-Para el change de integración frontend/API común, el destino del cliente es `api.pilopia.com` mediante los contratos `/api/v1/auth` y `/api/v1/games/boxio`. La evidencia de Apply es local y sintética: no incluye backend nuevo, consulta pública, DNS, despliegue ni validación manual. Las validaciones de navegador sobre un candidato desplegado permanecen posteriores y separadas, conforme a `docs/PRODUCT.md`.
+Para el change de integración frontend/API común, el destino conceptual del cliente es Pilopia mediante los contratos `/api/v1/auth` y `/api/v1/games/boxio`; Apply no abre esos destinos. La evidencia de Apply es local y sintética: no incluye backend nuevo, consulta pública, DNS, despliegue ni validación manual. Las validaciones de navegador sobre un candidato desplegado permanecen posteriores y separadas, conforme a `docs/PRODUCT.md`.
 
 ## 6. Pruebas transversales imprescindibles
 
@@ -116,3 +116,11 @@ Cuentas opcionales, perfiles, historial persistente de cuenta, eventual Android/
 ## 8. No incluir sin autorización
 
 Microservicios, colas distribuidas, servicio de chat, login obligatorio, sistema de amigos, rankings, publicidad, integración de pagos, ML generativo, editor libre de siluetas, publicación automática en tiendas, infraestructura externa y despliegues irreversibles.
+
+## 9. Retirada local del backend legado
+
+El change `req-10-pilopia-retiro-definitivo-del-backend-le` solo retira del worktree el workspace servidor, sus migraciones y scripts PostgreSQL, la publicación de contenedores y la operación local asociada. Conserva `packages/engine`, `packages/web`, assets, Pages y la infraestructura compartida que no pertenece exclusivamente al backend.
+
+El procedimiento operativo futuro, si se autoriza, es documental: (1) realizar y verificar un backup aprobado fuera de este change; (2) comparar el candidato y sus referencias; (3) retirar la superficie local solo después de la paridad; y (4) aplicar rollback mediante el flujo Git/PR autorizado si una validación falla. Este change no ejecuta backup, rollback, comandos de servidor, migraciones, DNS ni despliegue, y no toca datos reales.
+
+Las comprobaciones públicas posteriores al despliegue, incluida la validación física en dispositivos y las métricas de campo, son independientes y deben aportar su propio candidato desplegado y evidencia humana/operativa. No se presentan como resultado de Apply.
