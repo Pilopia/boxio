@@ -54,6 +54,10 @@ Entidades conceptuales:
 
 Un snapshot consistente del motor puede reducir necesidad de múltiples tablas; la estrategia exacta depende de operaciones, volumen, recuperación y pruebas. **No implementar simultáneamente snapshots/event sourcing/tablas duplicadas salvo justificación real.**
 
+## 5. Destino del cliente web en este incremento
+
+El cliente web migrado consume la API común de Pilopia en `https://api.pilopia.com` y su WebSocket en `wss://api.pilopia.com`. La integración conserva el límite entre UI, motor local y autoridad online: sesión invitada, tickets temporales, snapshots y comandos viven en memoria del cliente y son confirmados por el servidor. Este change no crea backend, persistencia, proxy ni despliegue; las pruebas usan fixtures sintéticos locales.
+
 ## 5. Comunicación y coherencia
 
 - Mensajes con identificador de sesión, participante autenticado mediante credencial opaca, ID de comando y versión/orden.

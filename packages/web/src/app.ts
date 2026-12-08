@@ -29,6 +29,26 @@ import { playBoxioSound, soundCatalog } from "../../../assets/audio/boxio-sounds
 import { UpdateCoordinator } from "./update-coordinator";
 import { apiUrl, socketUrl } from "./backend-url";
 
+type GuestSession = Readonly<{ accessToken: string; expiresIn: number; guest: unknown; sessionId: string }>;
+type ParticipantSession = Readonly<{ participantId: string; reconnectCredential: string }>;
+type Snapshot = Readonly<{ version?: number; eventSequence?: number; roomId?: string; matchId?: string; participants?: readonly { id: string }[]; [key: string]: unknown }>;
+
+function safeOnlineError(status: number, fallback: string): string {
+  if (status === 401 || status === 403) return "La sesión online no está autorizada.";
+  if (status === 429) return "El servicio online está temporalmente limitado.";
+  if (status >= 500 || status === 0) return "El servicio online no está disponible.";
+  return fallback;
+}
+
+function snapshotIsCurrent(next: Snapshot, current: Snapshot | null): boolean {
+  if (!current) return true;
+  const version = Number(next.version ?? -1);
+  const currentVersion = Number(current.version ?? -1);
+  if (version < currentVersion) return false;
+  if (version === currentVersion && Number(next.eventSequence ?? -1) < Number(current.eventSequence ?? -1)) return false;
+  return true;
+}
+
 @Component({
   selector: "boxio-root",
   host: { style: "background-image: url(assets/backgrounds/sky-grid.svg)" },
@@ -534,6 +554,9 @@ export class AppComponent {
   onlineError = "";
   onlineConnection = "";
   private onlineSocket?: WebSocket;
+  private onlineSocketGeneration = 0;
+  private onlineGuest?: GuestSession;
+  private onlineCommandIds = new Map<string, string>();
   publicSearchId = "";
   publicParticipantId = "";
   publicCredential = "";
@@ -547,6 +570,9 @@ export class AppComponent {
   publicReservationExpiresAt = "";
   private publicPoll?: ReturnType<typeof setInterval>;
   private publicSocket?: WebSocket;
+  private publicSocketGeneration = 0;
+  private publicGuest?: GuestSession;
+  private publicCommandIds = new Map<string, string>();
 
   private systemReducedMotion(): boolean {
     return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -688,36 +714,144 @@ export class AppComponent {
   }
 
   connectOnlineSocket() {
-    if (typeof window === "undefined" || !this.onlineRoomId) return;
+    if (typeof window === "undefined" || !this.onlineRoomId || !this.onlineGuest) return;
     if (this.onlineSocket) {
       try { this.onlineSocket.close(); } catch {}
     }
-    const url = socketUrl(`/api/rooms/${this.onlineRoomId}/ws`);
-    const ws = new WebSocket(url);
-    this.onlineSocket = ws;
-    ws.onopen = () => {
-      this.onlineConnection = "Conectado en tiempo real";
-      this.cdr.detectChanges();
-    };
-    ws.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data);
-        if (data.type === "ack" || data.type === "snapshot") {
-          if (data.snapshot) {
-            this.onlineSnapshot = data.snapshot;
-            try { this.playSound(data.completedCells?.length ? "capture" : "click"); } catch {}
+    const generation = ++this.onlineSocketGeneration;
+    void this.openSocket("private", `/api/v1/games/boxio/rooms/${this.onlineRoomId}`, this.onlineParticipantId, this.onlineCredential, generation);
+  }
+
+  private async openSocket(kind: "private" | "public", resource: string, participantId: string, credential: string, generation: number) {
+    const guest = kind === "private" ? this.onlineGuest : this.publicGuest;
+    if (!guest) return;
+    try {
+      const response = await fetch(apiUrl("/api/v1/auth/ws-ticket"), {
+        method: "POST",
+        headers: this.authHeaders(guest, participantId, credential),
+        body: JSON.stringify({ resource }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(safeOnlineError(response.status, "No se pudo abrir la conexión."));
+      const socket = new WebSocket(socketUrl(`${resource}/ws`), payload.ticket);
+      if (kind === "private") this.onlineSocket = socket; else this.publicSocket = socket;
+      const isCurrent = () => kind === "private" ? this.onlineSocketGeneration === generation && this.onlineSocket === socket : this.publicSocketGeneration === generation && this.publicSocket === socket;
+      const setConnection = (value: string) => {
+        if (!isCurrent()) return;
+        if (kind === "private") this.onlineConnection = value; else this.publicConnection = value;
+        this.cdr.detectChanges();
+      };
+      socket.onopen = () => setConnection("Conectado");
+      socket.onmessage = (event) => {
+        if (!isCurrent()) return;
+        try {
+          const data = JSON.parse(event.data);
+          const snapshot = data.snapshot ?? (data.roomId || data.matchId ? data : undefined);
+          if (snapshot && snapshotIsCurrent(snapshot, kind === "private" ? this.onlineSnapshot : this.publicMatch)) {
+            if (kind === "private") this.onlineSnapshot = snapshot; else this.publicMatch = snapshot;
             this.cdr.detectChanges();
           }
-        }
-      } catch {}
-    };
-    ws.onclose = () => {
-      if (this.onlineSocket === ws) {
-        this.onlineSocket = undefined;
-        this.onlineConnection = "Desconectado del servidor";
+        } catch { /* malformed socket events are ignored */ }
+      };
+      socket.onclose = () => {
+        if (!isCurrent()) return;
+        if (kind === "private") { this.onlineSocket = undefined; this.onlineConnection = "Desconectado del servidor"; }
+        else { this.publicConnection = "Desconectado"; this.publicDisconnected = true; }
         this.cdr.detectChanges();
+      };
+    } catch (error) {
+      if (kind === "private") this.onlineError = error instanceof Error ? error.message : "No se pudo abrir la conexión.";
+      else this.publicError = error instanceof Error ? error.message : "No se pudo abrir la conexión.";
+      this.cdr.detectChanges();
+    }
+  }
+
+  private authHeaders(guest: GuestSession, participantId?: string, credential?: string): Record<string, string> {
+    const headers: Record<string, string> = { "content-type": "application/json", Authorization: `Bearer ${guest.accessToken}` };
+    if (participantId) headers["X-Boxio-Participant-Id"] = participantId;
+    if (credential) headers["X-Boxio-Credential"] = credential;
+    return headers;
+  }
+
+  private async guestSession(): Promise<GuestSession> {
+    if (this.onlineGuest ?? this.publicGuest) return (this.onlineGuest ?? this.publicGuest)!;
+    const response = await fetch(apiUrl("/api/v1/auth/guest"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({}) });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(safeOnlineError(response.status, "No se pudo iniciar la sesión invitada."));
+    const session: GuestSession = payload;
+    this.onlineGuest = session;
+    this.publicGuest = session;
+    return session;
+  }
+
+  private applyOnlineSnapshot(next: Snapshot): boolean {
+    if (!snapshotIsCurrent(next, this.onlineSnapshot)) return false;
+    this.onlineSnapshot = next;
+    return true;
+  }
+
+  private applyPublicSnapshot(next: Snapshot): boolean {
+    if (!snapshotIsCurrent(next, this.publicMatch)) return false;
+    this.publicMatch = next;
+    return true;
+  }
+
+  private async lifecycle(kind: "private" | "public", action: "disconnect" | "reconnect" | "leave", resource: string, participant: ParticipantSession, bodyKey?: string): Promise<Response> {
+    const guest = await this.guestSession();
+    const key = bodyKey ?? generateUUID();
+    const body = { action, credential: participant.reconnectCredential };
+    return fetch(apiUrl(`${resource}/lifecycle`), { method: "POST", headers: { ...this.authHeaders(guest, participant.participantId, participant.reconnectCredential), "Idempotency-Key": key }, body: JSON.stringify(body) });
+  }
+
+  private reconnectParticipant(kind: "private" | "public") {
+    const participant = kind === "private" ? { participantId: this.onlineParticipantId, reconnectCredential: this.onlineCredential } : { participantId: this.publicParticipantId, reconnectCredential: this.publicCredential };
+    const resource = kind === "private" ? `/api/v1/games/boxio/rooms/${this.onlineRoomId}` : `/api/v1/games/boxio/public/matches/${this.publicMatchId}`;
+    const key = generateUUID();
+    void this.reconnectRequest(kind, resource, participant, key).then(async response => {
+      const payload = await response.json();
+      if (response.status !== 200) throw new Error(safeOnlineError(response.status, "La reconexión terminó."));
+      if (kind === "private") { this.onlineParticipantId = payload.participantId; this.onlineCredential = payload.reconnectCredential; this.applyOnlineSnapshot(payload.snapshot); ++this.onlineSocketGeneration; this.connectOnlineSocket(); }
+      else { this.publicParticipantId = payload.participantId; this.publicCredential = payload.reconnectCredential; this.applyPublicSnapshot(payload.snapshot); ++this.publicSocketGeneration; this.connectPublicSocket(); }
+    }).catch(error => { if (kind === "private") this.onlineError = error instanceof Error ? error.message : "Se perdió la reconexión."; else this.publicError = error instanceof Error ? error.message : "Se perdió la reconexión."; this.cdr.detectChanges(); });
+  }
+
+  private async reconnectRequest(kind: "private" | "public", resource: string, participant: ParticipantSession, key: string): Promise<Response> {
+    const deadline = Date.now() + 60_000;
+    do {
+      try {
+        const response = await this.lifecycle(kind, "reconnect", resource, participant, key);
+        if (response.status !== 503) return response;
+      } catch (error) {
+        if (Date.now() >= deadline) throw error;
       }
-    };
+      await new Promise<void>(resolve => setTimeout(resolve, Math.min(250, Math.max(0, deadline - Date.now()))));
+    } while (Date.now() < deadline);
+    throw new Error("La reconexión agotó la reserva de 60 segundos.");
+  }
+
+  /* Kept as a public callback for the UI and tests; reconnect is REST-only. */
+  reconnectOnline() { this.reconnectParticipant("private"); }
+  reconnectPublic() { this.reconnectParticipant("public"); }
+
+  async refreshPrivateSnapshot() {
+    if (!this.onlineRoomId) return;
+    const guest = await this.guestSession();
+    const response = await fetch(apiUrl(`/api/v1/games/boxio/rooms/${this.onlineRoomId}`), { headers: this.authHeaders(guest, this.onlineParticipantId, this.onlineCredential) });
+    const payload = await response.json();
+    if (response.ok) { this.applyOnlineSnapshot(payload.snapshot ?? payload); this.cdr.detectChanges(); }
+  }
+
+  async leavePrivate() {
+    if (this.onlineRoomId && this.onlineParticipantId && this.onlineCredential) {
+      await this.lifecycle("private", "leave", `/api/v1/games/boxio/rooms/${this.onlineRoomId}`, { participantId: this.onlineParticipantId, reconnectCredential: this.onlineCredential });
+    }
+    this.exitOnline();
+  }
+
+  private obsoleteSocket() {
+    ++this.onlineSocketGeneration;
+    try { this.onlineSocket?.close(); } catch {}
+    this.onlineSocket = undefined;
   }
 
   hoveredEdgeId: string | null = null;
@@ -746,13 +880,13 @@ export class AppComponent {
     }
   }
 
-    async startPublicSearch() {
+  async startPublicSearch() {
     try {
-      const response = await fetch(apiUrl("/api/public/search"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: this.onlineName }) });
-      const payload = await response.json(); if (!response.ok) throw new Error(payload.error ?? "No se pudo buscar rival.");
-      this.publicSearchId = payload.search.searchId; this.publicParticipantId = payload.participantId; this.publicCredential = payload.reconnectCredential; this.publicSearch = payload.search; this.publicMatch = payload.match ?? null; this.publicMatchId = payload.search.matchId ?? "";
-      this.publicStatus = this.publicMatch ? "Rival confirmado por servidor" : "Buscando rival…";
-      this.renderPublicState();
+      const guest = await this.guestSession();
+      const response = await fetch(apiUrl("/api/v1/games/boxio/public/search"), { method: "POST", headers: this.authHeaders(guest), body: JSON.stringify({ name: this.onlineName.trim() || "Invitado" }) });
+      const payload = await response.json(); if (!response.ok) throw new Error(safeOnlineError(response.status, payload.error ?? "No se pudo buscar rival."));
+      this.publicParticipantId = payload.participantId; this.publicCredential = payload.reconnectCredential; this.publicSearch = payload.search; this.publicSearchId = payload.search.searchId; this.publicMatch = payload.match ?? null; this.publicMatchId = payload.search.matchId ?? "";
+      this.publicStatus = this.publicMatch ? "Rival confirmado por servidor" : "Buscando rival…"; this.renderPublicState();
       if (this.publicMatch) this.connectPublicSocket(); else this.startPublicPolling();
     } catch (error) { this.publicError = error instanceof Error ? error.message : "No se pudo buscar rival."; this.renderPublicState(); }
   }
@@ -765,26 +899,26 @@ export class AppComponent {
   private renderPublicState() { this.cdr.detectChanges(); }
   private async refreshPublicSearch() {
     if (!this.publicSearchId || this.publicMatch) return;
-    const response = await fetch(apiUrl(`/api/public/search/${this.publicSearchId}`)); if (!response.ok) return;
+    const guest = await this.guestSession();
+    const response = await fetch(apiUrl(`/api/v1/games/boxio/public/search/${this.publicSearchId}`), { headers: this.authHeaders(guest) }); if (!response.ok) return;
     this.publicSearch = await response.json(); this.publicStatus = this.publicSearch.timedOut ? "Sin rival tras 60 segundos" : "Buscando rival…";
     this.renderPublicState();
-    if (this.publicSearch.matchId) { this.publicMatchId = this.publicSearch.matchId; const matchResponse = await fetch(apiUrl(`/api/public/matches/${this.publicMatchId}`)); this.publicMatch = await matchResponse.json(); this.publicStatus = "Rival confirmado por servidor"; this.stopPublicPolling(); this.renderPublicState(); this.connectPublicSocket(); }
+    if (this.publicSearch.matchId) { this.publicMatchId = this.publicSearch.matchId; const matchResponse = await fetch(apiUrl(`/api/v1/games/boxio/public/matches/${this.publicMatchId}`), { headers: this.authHeaders(guest, this.publicParticipantId, this.publicCredential) }); this.applyPublicSnapshot(await matchResponse.json()); this.publicStatus = "Rival confirmado por servidor"; this.stopPublicPolling(); this.renderPublicState(); this.connectPublicSocket(); }
   }
-  async cancelPublicSearch() { if (!this.publicSearchId) return; const response = await fetch(apiUrl(`/api/public/search/${this.publicSearchId}/cancel`), { method: "POST" }); this.publicSearch = await response.json(); this.stopPublicPolling(); this.publicStatus = "Búsqueda cancelada por el servidor"; this.renderPublicState(); }
-  async continuePublicSearch() { const response = await fetch(apiUrl(`/api/public/search/${this.publicSearchId}/continue`), { method: "POST" }); this.publicSearch = await response.json(); this.stopPublicPolling(); this.publicStatus = "Buscando rival…"; this.renderPublicState(); this.startPublicPolling(); }
-  async playPublicMachine() { const response = await fetch(apiUrl(`/api/public/search/${this.publicSearchId}/machine`), { method: "POST" }); const payload = await response.json(); if (response.ok) { this.stopPublicPolling(); this.publicSearch = payload.search; this.publicSearchId = ""; this.publicStatus = "Partida separada contra la máquina"; this.renderPublicState(); this.chooseMode("machine"); } else { this.publicError = payload.error ?? "No se pudo iniciar la partida."; this.renderPublicState(); } }
-  leavePublic() { this.stopPublicPolling(); try { this.publicSocket?.close(); } catch {} this.publicSearchId = ""; this.publicMatch = null; this.publicSearch = null; this.screen = "home"; this.renderPublicState(); }
+  async cancelPublicSearch() { if (!this.publicSearchId) return; const guest = await this.guestSession(); const response = await fetch(apiUrl(`/api/v1/games/boxio/public/search/${this.publicSearchId}/cancel`), { method: "POST", headers: this.authHeaders(guest, this.publicParticipantId, this.publicCredential) }); this.publicSearch = await response.json(); this.stopPublicPolling(); this.publicStatus = "Búsqueda cancelada por el servidor"; this.renderPublicState(); }
+  async continuePublicSearch() { const guest = await this.guestSession(); const response = await fetch(apiUrl(`/api/v1/games/boxio/public/search/${this.publicSearchId}/continue`), { method: "POST", headers: this.authHeaders(guest, this.publicParticipantId, this.publicCredential) }); this.publicSearch = await response.json(); this.stopPublicPolling(); this.publicStatus = "Buscando rival…"; this.renderPublicState(); this.startPublicPolling(); }
+  async playPublicMachine() { const guest = await this.guestSession(); const response = await fetch(apiUrl(`/api/v1/games/boxio/public/search/${this.publicSearchId}/machine`), { method: "POST", headers: this.authHeaders(guest, this.publicParticipantId, this.publicCredential) }); const payload = await response.json(); if (response.ok) { this.stopPublicPolling(); this.publicSearch = payload.search; this.publicSearchId = ""; this.publicStatus = "Partida separada contra la máquina"; this.renderPublicState(); this.chooseMode("machine"); } else { this.publicError = safeOnlineError(response.status, payload.error ?? "No se pudo iniciar la partida."); this.renderPublicState(); } }
+  leavePublic() { this.stopPublicPolling(); ++this.publicSocketGeneration; try { this.publicSocket?.close(); } catch {} this.publicSocket = undefined; this.publicSearchId = ""; this.publicMatch = null; this.publicSearch = null; this.screen = "home"; this.renderPublicState(); }
   connectPublicSocket() {
-    if (!this.publicMatchId || typeof window === "undefined") return;
-    const socket = new WebSocket(socketUrl(`/api/public/matches/${this.publicMatchId}/ws`)); this.publicSocket = socket;
-    socket.onopen = () => { this.publicConnection = "Conectado"; this.publicDisconnected = false; this.renderPublicState(); };
-    socket.onmessage = (event) => { try { const data = JSON.parse(event.data); const snapshot = data.snapshot ?? (data.matchId ? data : undefined); if (snapshot) { this.publicMatch = snapshot; const seat = snapshot.participants?.find((p: any) => p.id === this.publicParticipantId); this.publicDisconnected = seat?.status === "reserved"; this.publicReservationExpiresAt = seat?.reservationExpiresAt ?? ""; this.renderPublicState(); } } catch {} };
-    socket.onclose = () => { this.publicConnection = "Desconectado"; this.publicDisconnected = true; this.renderPublicState(); };
+    if (!this.publicMatchId || typeof window === "undefined" || !this.publicGuest) return;
+    ++this.publicSocketGeneration;
+    void this.openSocket("public", `/api/v1/games/boxio/public/matches/${this.publicMatchId}`, this.publicParticipantId, this.publicCredential, this.publicSocketGeneration);
   }
   async publicMove(edgeId: string) {
     if (!this.publicMatch) return;
-    const response = await fetch(apiUrl(`/api/public/matches/${this.publicMatchId}/commands`), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ protocolVersion: 1, commandId: crypto.randomUUID(), participantId: this.publicParticipantId, credential: this.publicCredential, version: this.publicMatch.version, edgeId }) });
-    const payload = await response.json(); if (response.ok) this.publicMatch = payload.snapshot; else this.publicError = "La jugada fue rechazada por el servidor."; this.renderPublicState();
+    const commandId = this.publicCommandIds.get(edgeId) ?? generateUUID(); this.publicCommandIds.set(edgeId, commandId);
+    const guest = await this.guestSession(); const response = await fetch(apiUrl(`/api/v1/games/boxio/public/matches/${this.publicMatchId}/commands`), { method: "POST", headers: this.authHeaders(guest, this.publicParticipantId, this.publicCredential), body: JSON.stringify({ protocolVersion: 1, commandId, participantId: this.publicParticipantId, credential: this.publicCredential, version: this.publicMatch.version, edgeId }) });
+    const payload = await response.json(); if (response.ok) { this.applyPublicSnapshot(payload.snapshot); this.publicError = ""; } else this.publicError = safeOnlineError(response.status, "La jugada fue rechazada por el servidor."); this.renderPublicState();
   }
 
   async createPrivateRoom() {
@@ -793,7 +927,7 @@ export class AppComponent {
     this.onlineConnection = "Creando sala...";
     this.cdr.detectChanges();
     try {
-      await this.privateRequest("/api/rooms", {
+      await this.privateRequest("/api/v1/games/boxio/rooms", {
         name: this.onlineName.trim() || "Anfitrión",
         selection: { kind: "classic", rows: this.onlineRows, columns: this.onlineColumns }
       }, true);
@@ -815,7 +949,7 @@ export class AppComponent {
     this.onlineConnection = "Conectando con la sala...";
     this.cdr.detectChanges();
     try {
-      await this.privateRequest(`/api/rooms/${encodeURIComponent(code)}/join`, {
+      await this.privateRequest("/api/v1/games/boxio/rooms/join", {
         name: this.onlineJoinName.trim() || "Invitado",
         invitationCode: code
       }, false);
@@ -827,20 +961,22 @@ export class AppComponent {
 
   private async privateRequest(path: string, body: unknown, creating: boolean) {
     try {
+      const guest = await this.guestSession();
       const response = await fetch(apiUrl(path), {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: this.authHeaders(guest),
         body: JSON.stringify(body)
       });
       const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error ?? "No se pudo acceder a la sala.");
-      this.onlineRoomId = payload.roomId ?? payload.snapshot?.roomId ?? this.onlineRoomId;
+      if (!response.ok) throw new Error(safeOnlineError(response.status, payload.error ?? "No se pudo acceder a la sala."));
+      this.onlineRoomId = payload.snapshot?.roomId ?? payload.roomId ?? this.onlineRoomId;
       this.onlineParticipantId = payload.participantId;
       this.onlineCredential = payload.reconnectCredential;
       this.onlineSnapshot = payload.snapshot;
       this.onlineInvitation = payload.invitationCode ?? this.onlineInvitation;
       this.onlineConnection = "Conectado al servidor";
       this.onlineError = "";
+      this.onlineGuest = guest;
       this.connectOnlineSocket();
       this.cdr.detectChanges();
     } catch (error) {
@@ -860,12 +996,14 @@ export class AppComponent {
     if (this.onlineSnapshot.game?.occupiedEdges?.includes(edgeId)) return;
 
     try {
-      const response = await fetch(apiUrl(`/api/rooms/${this.onlineRoomId}/commands`), {
+      const commandId = this.onlineCommandIds.get(edgeId) ?? generateUUID();
+      this.onlineCommandIds.set(edgeId, commandId);
+      const response = await fetch(apiUrl(`/api/v1/games/boxio/rooms/${this.onlineRoomId}/commands`), {
         method: "POST",
-        headers: { "content-type": "application/json" },
+          headers: this.authHeaders(await this.guestSession(), this.onlineParticipantId, this.onlineCredential),
         body: JSON.stringify({
           protocolVersion: 1,
-          commandId: generateUUID(),
+          commandId,
           participantId: this.onlineParticipantId,
           credential: this.onlineCredential,
           version: this.onlineSnapshot.version,
@@ -874,11 +1012,11 @@ export class AppComponent {
       });
       const payload = await response.json();
       if (response.ok) {
-        this.onlineSnapshot = payload.snapshot ?? this.onlineSnapshot;
+        this.applyOnlineSnapshot(payload.snapshot ?? this.onlineSnapshot);
         this.onlineError = "";
         try { this.playSound(payload.completedCells?.length ? "capture" : "click"); } catch {}
       } else {
-        this.onlineError = payload.code === "forbidden" ? "No es tu turno." : (payload.error ?? "La jugada fue rechazada por el servidor.");
+        this.onlineError = payload.code === "forbidden" ? "No es tu turno." : safeOnlineError(response.status, payload.error ?? "La jugada fue rechazada por el servidor.");
       }
       this.cdr.detectChanges();
     } catch (err) {

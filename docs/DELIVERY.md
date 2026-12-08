@@ -97,6 +97,8 @@ El ejecutor selecciona el workflow soportado por la versión instalada de OpenSp
 
 Durante el desarrollo, si una decisión OPEN es bloqueante para el incremento, se propone solución al propietario y se actualiza `docs/DECISIONS.md` y la especificación relevante. **No avanzar con supuestos contradictorios**.
 
+Para el change de integración frontend/API común, el destino del cliente es `api.pilopia.com` mediante los contratos `/api/v1/auth` y `/api/v1/games/boxio`. La evidencia de Apply es local y sintética: no incluye backend nuevo, consulta pública, DNS, despliegue ni validación manual. Las validaciones de navegador sobre un candidato desplegado permanecen posteriores y separadas, conforme a `docs/PRODUCT.md`.
+
 ## 6. Pruebas transversales imprescindibles
 
 **Motor:** tests de invariantes; cierre simple/doble, bonus encadenado, empate, último movimiento, máscara con huecos y aristas de borde, rechazo de duplicados.  
