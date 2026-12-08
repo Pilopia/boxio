@@ -642,6 +642,7 @@ export class AppComponent {
   }
 
   exitOnline() {
+    ++this.onlineSocketGeneration;
     if (this.onlineSocket) {
       try { this.onlineSocket.close(); } catch {}
       this.onlineSocket = undefined;
@@ -733,6 +734,8 @@ export class AppComponent {
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(safeOnlineError(response.status, "No se pudo abrir la conexión."));
+      const currentGeneration = kind === "private" ? this.onlineSocketGeneration : this.publicSocketGeneration;
+      if (generation !== currentGeneration) return;
       const socket = new WebSocket(socketUrl(`${resource}/ws`), payload.ticket);
       if (kind === "private") this.onlineSocket = socket; else this.publicSocket = socket;
       const isCurrent = () => kind === "private" ? this.onlineSocketGeneration === generation && this.onlineSocket === socket : this.publicSocketGeneration === generation && this.publicSocket === socket;
@@ -741,14 +744,18 @@ export class AppComponent {
         if (kind === "private") this.onlineConnection = value; else this.publicConnection = value;
         this.cdr.detectChanges();
       };
-      socket.onopen = () => setConnection("Conectado");
+      socket.onopen = () => {
+        if (kind === "public") this.publicDisconnected = false;
+        setConnection("Conectado");
+      };
       socket.onmessage = (event) => {
         if (!isCurrent()) return;
         try {
           const data = JSON.parse(event.data);
           const snapshot = data.snapshot ?? (data.roomId || data.matchId ? data : undefined);
           if (snapshot && snapshotIsCurrent(snapshot, kind === "private" ? this.onlineSnapshot : this.publicMatch)) {
-            if (kind === "private") this.onlineSnapshot = snapshot; else this.publicMatch = snapshot;
+            if (kind === "private") this.onlineSnapshot = snapshot;
+            else this.applyPublicSnapshot(snapshot);
             this.cdr.detectChanges();
           }
         } catch { /* malformed socket events are ignored */ }
@@ -760,6 +767,8 @@ export class AppComponent {
         this.cdr.detectChanges();
       };
     } catch (error) {
+      const currentGeneration = kind === "private" ? this.onlineSocketGeneration : this.publicSocketGeneration;
+      if (generation !== currentGeneration) return;
       if (kind === "private") this.onlineError = error instanceof Error ? error.message : "No se pudo abrir la conexión.";
       else this.publicError = error instanceof Error ? error.message : "No se pudo abrir la conexión.";
       this.cdr.detectChanges();
@@ -793,6 +802,9 @@ export class AppComponent {
   private applyPublicSnapshot(next: Snapshot): boolean {
     if (!snapshotIsCurrent(next, this.publicMatch)) return false;
     this.publicMatch = next;
+    const participant = next.participants?.find((entry: any) => entry.id === this.publicParticipantId) as any;
+    this.publicDisconnected = participant?.status === "disconnected";
+    this.publicReservationExpiresAt = participant?.reservationExpiresAt ?? "";
     return true;
   }
 
@@ -810,8 +822,25 @@ export class AppComponent {
     void this.reconnectRequest(kind, resource, participant, key).then(async response => {
       const payload = await response.json();
       if (response.status !== 200) throw new Error(safeOnlineError(response.status, "La reconexión terminó."));
-      if (kind === "private") { this.onlineParticipantId = payload.participantId; this.onlineCredential = payload.reconnectCredential; this.applyOnlineSnapshot(payload.snapshot); ++this.onlineSocketGeneration; this.connectOnlineSocket(); }
-      else { this.publicParticipantId = payload.participantId; this.publicCredential = payload.reconnectCredential; this.applyPublicSnapshot(payload.snapshot); ++this.publicSocketGeneration; this.connectPublicSocket(); }
+      if (kind === "private") {
+        this.onlineParticipantId = payload.participantId;
+        this.onlineCredential = payload.reconnectCredential;
+        this.applyOnlineSnapshot(payload.snapshot);
+        await this.refreshPrivateSnapshot();
+        ++this.onlineSocketGeneration;
+        this.connectOnlineSocket();
+      }
+      else {
+        this.publicParticipantId = payload.participantId;
+        this.publicCredential = payload.reconnectCredential;
+        this.applyPublicSnapshot(payload.snapshot);
+        const guest = await this.guestSession();
+        const snapshotResponse = await fetch(apiUrl(`/api/v1/games/boxio/public/matches/${this.publicMatchId}`), { headers: this.authHeaders(guest, this.publicParticipantId, this.publicCredential) });
+        const currentSnapshot = await snapshotResponse.json();
+        if (snapshotResponse.ok) this.applyPublicSnapshot(currentSnapshot.snapshot ?? currentSnapshot);
+        ++this.publicSocketGeneration;
+        this.connectPublicSocket();
+      }
     }).catch(error => { if (kind === "private") this.onlineError = error instanceof Error ? error.message : "Se perdió la reconexión."; else this.publicError = error instanceof Error ? error.message : "Se perdió la reconexión."; this.cdr.detectChanges(); });
   }
 
