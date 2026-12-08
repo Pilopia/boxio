@@ -650,6 +650,7 @@ export class AppComponent {
     this.onlineRoomId = "";
     this.onlineSnapshot = null;
     this.onlineInvitation = "";
+    this.onlineCommandIds.clear();
     this.onlineError = "";
     this.onlineConnection = "";
     this.screen = "home";
@@ -937,7 +938,7 @@ export class AppComponent {
   async cancelPublicSearch() { if (!this.publicSearchId) return; const guest = await this.guestSession(); const response = await fetch(apiUrl(`/api/v1/games/boxio/public/search/${this.publicSearchId}/cancel`), { method: "POST", headers: this.authHeaders(guest, this.publicParticipantId, this.publicCredential) }); this.publicSearch = await response.json(); this.stopPublicPolling(); this.publicStatus = "Búsqueda cancelada por el servidor"; this.renderPublicState(); }
   async continuePublicSearch() { const guest = await this.guestSession(); const response = await fetch(apiUrl(`/api/v1/games/boxio/public/search/${this.publicSearchId}/continue`), { method: "POST", headers: this.authHeaders(guest, this.publicParticipantId, this.publicCredential) }); this.publicSearch = await response.json(); this.stopPublicPolling(); this.publicStatus = "Buscando rival…"; this.renderPublicState(); this.startPublicPolling(); }
   async playPublicMachine() { const guest = await this.guestSession(); const response = await fetch(apiUrl(`/api/v1/games/boxio/public/search/${this.publicSearchId}/machine`), { method: "POST", headers: this.authHeaders(guest, this.publicParticipantId, this.publicCredential) }); const payload = await response.json(); if (response.ok) { this.stopPublicPolling(); this.publicSearch = payload.search; this.publicSearchId = ""; this.publicStatus = "Partida separada contra la máquina"; this.renderPublicState(); this.chooseMode("machine"); } else { this.publicError = safeOnlineError(response.status, payload.error ?? "No se pudo iniciar la partida."); this.renderPublicState(); } }
-  leavePublic() { this.stopPublicPolling(); ++this.publicSocketGeneration; try { this.publicSocket?.close(); } catch {} this.publicSocket = undefined; this.publicSearchId = ""; this.publicMatch = null; this.publicSearch = null; this.screen = "home"; this.renderPublicState(); }
+  leavePublic() { this.stopPublicPolling(); ++this.publicSocketGeneration; try { this.publicSocket?.close(); } catch {} this.publicSocket = undefined; this.publicSearchId = ""; this.publicMatch = null; this.publicSearch = null; this.publicCommandIds.clear(); this.screen = "home"; this.renderPublicState(); }
   connectPublicSocket() {
     if (!this.publicMatchId || typeof window === "undefined" || !this.publicGuest) return;
     ++this.publicSocketGeneration;
@@ -945,9 +946,14 @@ export class AppComponent {
   }
   async publicMove(edgeId: string) {
     if (!this.publicMatch) return;
-    const commandId = this.publicCommandIds.get(edgeId) ?? generateUUID(); this.publicCommandIds.set(edgeId, commandId);
-    const guest = await this.guestSession(); const response = await fetch(apiUrl(`/api/v1/games/boxio/public/matches/${this.publicMatchId}/commands`), { method: "POST", headers: this.authHeaders(guest, this.publicParticipantId, this.publicCredential), body: JSON.stringify({ protocolVersion: 1, commandId, participantId: this.publicParticipantId, credential: this.publicCredential, version: this.publicMatch.version, edgeId }) });
-    const payload = await response.json(); if (response.ok) { this.applyPublicSnapshot(payload.snapshot); this.publicError = ""; } else this.publicError = safeOnlineError(response.status, "La jugada fue rechazada por el servidor."); this.renderPublicState();
+    try {
+      const commandId = this.publicCommandIds.get(edgeId) ?? generateUUID(); this.publicCommandIds.set(edgeId, commandId);
+      const guest = await this.guestSession(); const response = await fetch(apiUrl(`/api/v1/games/boxio/public/matches/${this.publicMatchId}/commands`), { method: "POST", headers: this.authHeaders(guest, this.publicParticipantId, this.publicCredential), body: JSON.stringify({ protocolVersion: 1, commandId, participantId: this.publicParticipantId, credential: this.publicCredential, version: this.publicMatch.version, edgeId }) });
+      const payload = await response.json(); if (response.ok) { this.applyPublicSnapshot(payload.snapshot); this.publicError = ""; } else this.publicError = safeOnlineError(response.status, "La jugada fue rechazada por el servidor."); this.renderPublicState();
+    } catch {
+      this.publicError = safeOnlineError(0, "Error de comunicación con el servidor.");
+      this.renderPublicState();
+    }
   }
 
   async createPrivateRoom() {

@@ -57,6 +57,30 @@ describe("common API synthetic contract", () => {
     expect(app.screen).toBe("home");
   });
 
+  it("keeps public fallback truthful when a move loses API connectivity", async () => {
+    const app = component();
+    app.publicMatch = { matchId: "m1", version: 2, game: { occupiedEdges: [] } } as never;
+    vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new TypeError("network failure"));
+
+    await app.publicMove("edge-1");
+
+    expect(app.publicError).toBe("El servicio online no está disponible.");
+    expect(app.publicError).not.toContain("network failure");
+  });
+
+  it("starts each online room and public match with fresh command identities", () => {
+    const app = component() as any;
+    app.onlineCommandIds.set("edge-1", "private-command");
+    app.publicCommandIds.set("edge-1", "public-command");
+
+    app.exitOnline();
+    expect(app.onlineCommandIds.size).toBe(0);
+
+    app.publicCommandIds.set("edge-1", "public-command");
+    app.leavePublic();
+    expect(app.publicCommandIds.size).toBe(0);
+  });
+
   it("creates and joins private rooms with a separate participant credential", async () => {
     const app = component();
     const calls = vi.spyOn(globalThis, "fetch")
