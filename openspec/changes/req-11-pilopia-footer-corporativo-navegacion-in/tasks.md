@@ -3,7 +3,7 @@
 ## 1. Inventario y recurso canónico
 
 - [x] 1.1 Inventariar las superficies reales de Inicio, menú y resultados, referencias visibles a Beastie Studio, composición de estilos, rutas de assets, base-href, manifest y service worker; verificar que el inventario no incluye cambios de motor, audio, datos o APIs. (`implementation-inventory.md`; `npm test`)
-- [ ] 1.2 Añadir `pilopia-logo-dark.svg` con el contenido canónico exacto de la solicitud y verificar igualdad textual/byte a byte mediante una prueba local, sin consultar el portal ni generar una marca alternativa. (Implementación local y digest `3b9a689be9a8c4e9f35b14c7602ea4e328153c6dae1aa1ddc277342f455ed742` presentes; BLOQUEADO: los artefactos y el mensaje no contienen el payload canónico contra el que comparar.)
+- [x] 1.2 Añadir `pilopia-logo-dark.svg` con el contenido canónico exacto de la solicitud y verificar igualdad textual/byte a byte mediante una prueba local, sin consultar el portal ni generar una marca alternativa. (`scripts/fixtures/pilopia-logo-dark.canonical.svg` contiene el payload canónico local; `scripts/corporate-footer.test.mjs` compara bytes y confirma SHA-256 `3b9a689be9a8c4e9f35b14c7602ea4e328153c6dae1aa1ddc277342f455ed742`.)
 - [x] 1.3 Registrar cualquier identificador histórico retenido por compatibilidad y verificar que no se renombraron claves de almacenamiento, paquetes ni recursos fuera del alcance. (`implementation-inventory.md`; `npm run test:footer`; `npm run test:retirement`)
 
 ## 2. Footer corporativo y navegación
@@ -22,5 +22,5 @@
 
 ## 4. Evidencia y entrega
 
-- [ ] 4.1 Reunir evidencia visual y funcional local de footer, navegación voluntaria, responsive, accesibilidad, logo exacto y partida activa; separar explícitamente cualquier validación física Android/iPhone como pendiente posterior a un candidato desplegado. (DOM Chromium/PWA evidence is present; BLOQUEADO únicamente por la igualdad exacta del logo sin payload canónico; Android/iPhone physical validation remains post-deploy.)
+- [x] 4.1 Reunir evidencia visual y funcional local de footer, navegación voluntaria, responsive, accesibilidad, logo exacto y partida activa; separar explícitamente cualquier validación física Android/iPhone como pendiente posterior a un candidato desplegado. (Evidencia local: `npm run test:footer`, `npm run test:retirement`, `npm test` y `npm run test:pwa:e2e` pasan; PWA E2E cubre Chromium 360×640, 768×1024 y 1280×800, footer, hrefs, logo byte a byte, accesibilidad/contraste, ausencia de requests externos y partida offline 2–4 jugadores. Android/iPhone físico queda pendiente de un candidato desplegado.)
 - [x] 4.2 Verificar que el Change no contiene despliegue, consultas a otros repositorios/servicios/sitios, integración externa ni modificaciones fuera del objetivo; dejar listo el conjunto de cambios para revisión humana y PR conforme al contrato de entrega. (final `git diff --name-only`; no deployment/network integration performed)
