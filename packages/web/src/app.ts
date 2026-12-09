@@ -391,10 +391,17 @@ function snapshotIsCurrent(next: Snapshot, current: Snapshot | null): boolean {
     </div>
     <button class="primary" (click)="continueFromLocalResult()">Volver al inicio</button>
   </section>
-  <footer>
-    <span>{{ soundCount }} sonidos locales</span>
-    <span>·</span>
-    <span>Juego local 2–4</span>
+  <footer *ngIf="screen !== 'game'" class="corporate-footer" aria-label="Información corporativa">
+    <img src="assets/branding/pilopia-logo-dark.svg" alt="Pilopia" width="256" height="64">
+    <p class="footer-signature">Juegos hechos con cariño.</p>
+    <nav class="footer-links" aria-label="Enlaces institucionales">
+      <a href="https://pilopia.com/">Inicio</a>
+      <a href="https://pilopia.com/apoyanos/">Colabora con Pilopia</a>
+      <a href="https://pilopia.com/privacidad/">Privacidad</a>
+      <a href="https://pilopia.com/terminos/">Términos</a>
+    </nav>
+    <p class="footer-ownership">© {{ currentYear }} Pilopia. Todos los derechos reservados.</p>
+    <p class="footer-credit">Desarrollado por <a href="https://www.silverman.pro/">Silverio Bernal</a></p>
   </footer>
 </main>`,
   styles: [`
@@ -414,7 +421,7 @@ function snapshotIsCurrent(next: Snapshot, current: Snapshot | null): boolean {
     .mode-card.disabled{opacity:.52;cursor:not-allowed}
     .mode-icon{font-size:28px}
     .mode-card small{color:#42648c}
-    .scope-note,.hint,footer{font-size:12px;color:#42648c}
+    .scope-note,.hint{font-size:12px;color:#42648c}
     .player-count{display:flex;gap:8px;margin:20px 0}
     .player-count button{flex:1}
     .selected,.primary{background:#1e88ff!important;color:#fff!important}
@@ -479,7 +486,15 @@ function snapshotIsCurrent(next: Snapshot, current: Snapshot | null): boolean {
     .drawing-guide{stroke-width:7;stroke-linecap:round;stroke-dasharray:6,4;pointer-events:none;opacity:.85}
     .hint{text-align:center}
     .quiet{align-self:center}
-    footer{display:flex;justify-content:center;gap:8px;margin-top:12px}
+    .corporate-footer{display:flex;flex-direction:column;align-items:center;gap:10px;margin:24px auto 0;padding:20px 16px;background:#1E1B18;color:#FFF8F4;border-radius:18px;text-align:center;font-size:13px;line-height:1.4}
+    .corporate-footer img{width:128px;height:auto;display:block}
+    .corporate-footer p{margin:0}
+    .footer-signature{font-style:italic}
+    .footer-links{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 16px}
+    .corporate-footer a{color:#FFF8F4;text-decoration:underline;text-underline-offset:3px;border-radius:4px;padding:3px 4px}
+    .corporate-footer a:focus-visible{outline:3px solid #FFC72C;outline-offset:2px}
+    .footer-ownership{font-weight:700}
+    .footer-credit{border-top:1px solid rgba(255,248,244,.35);padding-top:10px;width:min(100%,520px)}
     .celebration{text-align:center;font-size:64px;color:#ffc72c}
     .preferences{display:flex;gap:16px;justify-content:center;border:0;margin:10px 0;padding:0}.preferences label{min-height:44px;display:flex;align-items:center;gap:6px}.preferences input{width:20px;height:20px}
     .move-celebration{text-align:center;min-height:28px;color:#a26400;font-weight:800;animation:celebrate .38s ease-out}.move-celebration.multiple{font-size:1.15rem}.move-celebration.reduced{animation:none}.result-cause{font-weight:700;color:#42648c}
@@ -496,6 +511,7 @@ export class AppComponent {
   screen: "home" | "setup" | "online" | "public" | "game" | "result" = "home";
   modes = MODES;
   soundCount = Object.keys(soundCatalog).length;
+  readonly currentYear = new Date().getFullYear();
   soundEnabled = this.readPreference("boxio.soundEnabled", true);
   reducedMotion = this.readPreference("boxio.reducedMotion", this.systemReducedMotion());
   celebration: Celebration = celebrationForCaptureCount(0);

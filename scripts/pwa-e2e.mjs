@@ -54,6 +54,10 @@ const manifest = await (await fetch(`${base}/manifest.webmanifest`)).json();
 if (manifest.name !== "Boxio — Puntos y Cajas" || manifest.icons.length !== 2) {
   throw new Error("Manifest PWA inválido o incompleto");
 }
+const logoResponse = await fetch(`${base}/assets/branding/pilopia-logo-dark.svg`);
+if (!logoResponse.ok || (await logoResponse.text()) !== (await readFile(new URL("../assets/branding/pilopia-logo-dark.svg", import.meta.url), "utf8"))) {
+  throw new Error("El logo Pilopia no se sirve byte a byte desde el catálogo local");
+}
 for (const icon of manifest.icons) {
   const response = await fetch(`${base}/${icon.src}`);
   if (!response.ok || response.headers.get("content-type") !== "image/png") {
@@ -85,7 +89,7 @@ for (const viewport of ["360,640", "768,1024", "1280,800"]) {
   let output = "";
   browser.stdout.on("data", (chunk) => { output += chunk; });
   const [browserResult] = await once(browser, "close");
-  if (browserResult !== 0 || !output.includes("Elige cómo jugar") || !output.includes("Multijugador local")) {
+  if (browserResult !== 0 || !output.includes("Elige cómo jugar") || !output.includes("Multijugador local") || !output.includes("Colabora con Pilopia") || !output.includes("Silverio Bernal")) {
     throw new Error(`El shell de la PWA no se renderiza correctamente en Chromium (${viewport})`);
   }
 }
