@@ -54,16 +54,6 @@ El shell publicado SHALL conservar la entrada a juego local o contra la máquina
 - **CUANDO** se abre una sala, se interrumpe la conexión y se reconecta con la credencial de prueba
 - **ENTONCES** se conserva la identidad, el estado y el comportamiento de reconexión definido por la capacidad online existente, sin usar un servidor público
 
-### Requirement: Container publication remains guarded in the Pilopia copy
-
-El workflow legado de publicación de contenedores SHALL conservar la condición exacta `github.repository == 'silverberdi/boxio'` para autorizar publicación o despliegue. Una inspección local de un evento de pull request en la copia Pilopia SHALL demostrar que esa condición no autoriza dichas acciones.
-
-#### Scenario: Pull request from Pilopia cannot publish containers
-
-- **DADO** el workflow legado y un contexto sintético de pull request con repositorio distinto de `silverberdi/boxio`
-- **CUANDO** se evalúan estáticamente las condiciones de publicación y despliegue
-- **ENTONCES** ninguna de esas acciones queda autorizada y la condición de repositorio permanece intacta
-
 ### Requirement: Validation is local, synthetic, and bounded
 
 La entrega SHALL producir evidencia automatizada reproducible del artefacto y de los escenarios de navegador ejecutados localmente con datos sintéticos. SHALL excluir `test:playwright:public`, scripts que apunten a producción, consultas de sitios o APIs públicos y despliegues. La validación física posterior al despliegue SHALL permanecer fuera de este change.
