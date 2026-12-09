@@ -15,7 +15,8 @@
     "test:pwa:e2e": "npm run build --workspace @boxio/web -- --configuration production && node scripts/pwa-e2e.mjs",
     "test:github-pages:unit": "node --test scripts/github-pages-static.test.mjs",
     "test:github-pages:e2e": "npm run build --workspace @boxio/web -- --configuration production --base-href /boxio/ && npm run prepare:pages && npm run test:github-pages:unit && node scripts/github-pages-e2e.mjs",
-    "diagnostics": "node scripts/diagnostics.mjs"
+    "diagnostics": "node scripts/diagnostics.mjs",
+    "test:footer": "node --test scripts/corporate-footer.test.mjs"
   },
   "engines": {
     "node": ">=22.22.1 <23",
