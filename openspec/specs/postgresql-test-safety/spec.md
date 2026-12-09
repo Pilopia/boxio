@@ -6,32 +6,6 @@ Establece una ruta de pruebas PostgreSQL aislada, verificable y de mínimo privi
 
 ## Requirements
 
-### Requirement: Dedicated test connection targets the isolated database
-
-La configuración documentada de pruebas PostgreSQL SHALL usar una variable dedicada como `BOXIO_TEST_DATABASE_URL`, cuyo destino sea exactamente la base `boxio_test`; SHALL incluir un ejemplo sin credenciales y explicar que el valor real procede del entorno o secreto configurado para Boxio. El repositorio, los artefactos OpenSpec, issues y logs SHALL no contener URLs reales, contraseñas ni secretos.
-
-#### Scenario: Test configuration names the isolated database
-
-- **DADO** que se inspecciona la configuración y documentación de pruebas
-- **CUANDO** se identifica la conexión PostgreSQL usada por la integración
-- **ENTONCES** aparece una variable dedicada cuyo ejemplo apunta a `boxio_test`, sin credenciales reales, y se explica cómo obtener el valor real de forma segura
-
-### Requirement: Test connections are rejected before unsafe writes
-
-Toda operación de pruebas PostgreSQL que pueda escribir SHALL validar antes de conectar/escribir que la variable dedicada existe, que el esquema de conexión es PostgreSQL, que la base es exactamente `boxio_test` y que la conexión funciona. Ante ausencia, destino diferente o fallo de conexión SHALL terminar con un diagnóstico claro antes de cualquier escritura. No SHALL usar `DATABASE_URL` de producción como fallback ni limpiar la base completa.
-
-#### Scenario: Unsafe destination fails before mutation
-
-- **DADO** que una operación de pruebas está a punto de ejecutar una escritura
-- **CUANDO** falta la variable dedicada, la URL no es PostgreSQL, no apunta exactamente a `boxio_test` o no conecta
-- **ENTONCES** la operación falla con un diagnóstico accionable antes de escribir y no usa `DATABASE_URL` ni borra la base completa
-
-#### Scenario: Valid isolated destination is accepted
-
-- **DADO** que existe la variable dedicada y su conexión PostgreSQL apunta exactamente a `boxio_test`
-- **CUANDO** la validación puede conectarse con el rol de pruebas
-- **ENTONCES** la operación puede continuar hacia migración o prueba sin modificar la base productiva
-
 ### Requirement: Migrations and PostgreSQL integration tests use the existing mechanism
 
 El comando documentado para una base de pruebas vacía SHALL aplicar todas las migraciones vigentes en orden mediante el mecanismo existente y después ejecutar las pruebas reales de persistencia y API. La ejecución SHALL devolver código cero cuando todas concluyan correctamente y no SHALL crear un segundo esquema ni duplicar SQL.

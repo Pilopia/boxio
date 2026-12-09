@@ -6,14 +6,14 @@ Establece una base de workspace reproducible para que las futuras entregas de Bo
 
 ## Requirements
 
-### Requirement: D0 workspace structure
-El repositorio SHALL proporcionar un workspace de aplicación PWA web, un workspace de servidor Fastify y una librería TypeScript reutilizable para el motor, con fronteras de paquete explícitas y sin servicio adicional.
+### Requirement: Retained workspace structure
+El repositorio SHALL proporcionar un workspace de aplicación PWA web y una librería TypeScript reutilizable para el motor, con fronteras de paquete explícitas y sin workspace de servidor ni servicio adicional.
 
-#### Scenario: Clean checkout builds all workspaces
+#### Scenario: Clean checkout builds the retained workspaces
 - **WHEN** se instala la versión fijada de las dependencias en un checkout limpio y se ejecuta el comando documentado de build
-- **THEN** los tres workspaces compilan sin red adicional, credenciales ni servicios externos
+- **THEN** el workspace web y el motor compilan sin red adicional, credenciales ni servicios externos
 
-#### Scenario: No unapproved service is required
+#### Scenario: No unapproved service is required after retirement
 - **WHEN** se ejecutan los comandos documentados de instalación, build y test
 - **THEN** no se inicia, despliega ni requiere hosting, backend desplegado, base de datos, cola u otro servicio externo
 
