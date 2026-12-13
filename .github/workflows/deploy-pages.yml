@@ -1,17 +1,23 @@
-name: Deploy Boxio frontend to GitHub Pages
+name: Boxio | staging LAN
+
 on:
   pull_request:
     branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
+
 permissions:
   contents: read
+  actions: read
+
 concurrency:
-  group: boxio-pages-${{ github.ref }}
+  group: boxio-staging-${{ github.ref }}
   cancel-in-progress: false
+
 jobs:
   build:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,19 +39,48 @@ jobs:
           grep -F '<base href="/boxio/">' dist/web/index.html
           node scripts/check-seo-artifact.mjs
           npm run prepare:pages
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist/web
-  deploy:
+
+  deploy-and-verify:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: [self-hosted, linux, x64, boxio-deploy]
+    timeout-minutes: 30
     steps:
-      - uses: actions/deploy-pages@v4
-        id: deployment
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Resolve missing lockfile entries
+        run: npm install --package-lock-only --ignore-scripts
+      - run: npm ci
+      - run: npm run build --workspace @boxio/engine
+      - run: npm run test --workspace @boxio/web
+      - run: npm run build --workspace @boxio/web -- --configuration production --base-href /boxio/
+      - name: Verify static artifact
+        run: |
+          test -s dist/web/index.html
+          test -s dist/web/ngsw.json
+          test -s dist/web/manifest.webmanifest
+          grep -F '<base href="/boxio/">' dist/web/index.html
+          node scripts/check-seo-artifact.mjs
+          npm run prepare:pages
+      - name: Build and start LAN-only container
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          docker build --pull -t boxio-staging:${SOURCE_SHA} -f Dockerfile.staging .
+          docker rm -f boxio-staging boxio-web-1 >/dev/null 2>&1 || true
+          docker run -d --name boxio-staging --restart unless-stopped \
+            --read-only --cap-drop ALL --cap-add CHOWN --cap-add SETGID --cap-add SETUID --security-opt no-new-privileges \
+            --tmpfs /var/cache/nginx:rw,noexec,nosuid,size=16m \
+            --tmpfs /var/run:rw,noexec,nosuid,size=1m \
+            --publish 192.168.0.194:8097:8080 boxio-staging:${SOURCE_SHA}
+          for i in $(seq 1 30); do curl --fail --silent http://192.168.0.194:8097/boxio/ >/dev/null && break; sleep 2; done
+          curl --fail --silent http://192.168.0.194:8097/boxio/ >/dev/null
+      - name: Upload tested artifact for promotion
+        uses: actions/upload-artifact@v4
+        with:
+          name: boxio-pages-${{ github.sha }}
+          path: dist/web
+          if-no-files-found: error
+          retention-days: 90
